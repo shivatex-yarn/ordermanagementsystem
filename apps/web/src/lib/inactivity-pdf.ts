@@ -52,19 +52,17 @@ export async function renderInactivityPdf(report: InactivityReport): Promise<Buf
     y += 11;
     autoTable(doc, {
       startY: y, margin: { left: M, right: M, top: 42 },
-      head: [["Person", "Divisions", "Last entry", "Days"]],
+      head: [["Person", "Divisions"]],
       body: sec.rows.map((r) => [
         `${r.name}\n${r.email}`,
         r.divisions.join(", ") || "-",
-        r.last ? `${r.last.orderNumber} · ${r.last.client}\n${dLong(r.last.at)}` : `Never entered one\nJoined ${dLong(r.joinedAt)}`,
-        String(r.days),
       ]),
       theme: "plain",
       styles: { font: "helvetica", fontSize: 8.5, cellPadding: { top: 2.6, bottom: 2.6, left: 3, right: 3 }, textColor: INK, lineColor: LINE, lineWidth: { bottom: 0.2 }, valign: "middle" },
       headStyles: { fillColor: INDIGO, textColor: [255, 255, 255], fontStyle: "bold", fontSize: 7.5, lineWidth: 0 },
       alternateRowStyles: { fillColor: SOFT },
-      columnStyles: { 0: { cellWidth: 58, fontStyle: "bold" }, 1: { cellWidth: 40, textColor: MUTE }, 2: { textColor: MUTE }, 3: { cellWidth: 14, halign: "center", fontStyle: "bold", textColor: [190, 18, 60] } },
-      didParseCell: (h) => { if (h.section === "head" && h.column.index === 3) h.cell.styles.halign = "center"; },
+      columnStyles: { 0: { fontStyle: "bold" }, 1: { textColor: MUTE, halign: "right" } },
+      didParseCell: (h) => { if (h.section === "head" && h.column.index === 1) h.cell.styles.halign = "right"; },
     });
     y = lastY() + 14;
   });

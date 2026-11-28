@@ -4,6 +4,8 @@ import { APP_NAME, COMPANY_NAME } from "@/lib/branding";
 
 const FONT = 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+/** Every enquiry email points to the sign-in page of the live site. */
+const LOGIN_URL = "https://enquiry.shivatex.in/login";
 const appUrl = () => (process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "") || "http://localhost:3000";
 
 export type EnquiryMail = {
@@ -31,7 +33,7 @@ function step(n: string, title: string, active: boolean): string {
 /** Modern, table-based (email-client safe) HTML for "enquiry created". */
 export function renderEnquiryCreatedEmail(e: EnquiryMail, audience: Audience): { subject: string; html: string; text: string } {
   const base = appUrl();
-  const link = `${base}/orders/${e.id}`;
+  const link = LOGIN_URL;
   const logo = `${base}/company-logo.png`;
   const isAdmin = audience === "admin";
   const subject = isAdmin ? `New enquiry ${e.orderNumber} · ${e.client}` : `Your enquiry ${e.orderNumber} has been logged`;

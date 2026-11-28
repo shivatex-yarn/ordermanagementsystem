@@ -71,7 +71,7 @@ export async function runInactivityAlerts(now = new Date()): Promise<InactivityR
   const subject = `Nil enquiries for ${INACTIVITY_DAYS}+ days: ${n} ${n === 1 ? "person" : "people"}`;
   const text = [
     `${n} Marketing ${n === 1 ? "person has" : "people have"} not entered an enquiry in ${INACTIVITY_DAYS} days or more.`,
-    "", ...sections.map((s) => `${s.title}: ${s.rows.map((r) => `${r.name} (${r.days} days)`).join(", ")}`),
+    "", ...sections.map((s) => `${s.title}: ${s.rows.map((r) => `${r.name} (${r.divisions.join(", ") || "-"})`).join(", ")}`),
     "", `Full report attached: ${fileName}`,
     "", `${COMPANY_NAME} - automated message`,
   ].join("\n");
@@ -86,7 +86,7 @@ export async function runInactivityAlerts(now = new Date()): Promise<InactivityR
   }
   result.emailed = 1;
   result.alerted = n;
-  await notify(leaders.map((l) => l.id), { type: "INACTIVITY", title: `Nil enquiries: ${n} ${n === 1 ? "person" : "people"}`, body: due.map((d) => `${d.row.name} (${d.row.days} days)`).slice(0, 5).join(", ") + (n > 5 ? `, and ${n - 5} more.` : "."), link: "/team" });
+  await notify(leaders.map((l) => l.id), { type: "INACTIVITY", title: `Nil enquiries: ${n} ${n === 1 ? "person" : "people"}`, body: due.map((d) => d.row.name).slice(0, 5).join(", ") + (n > 5 ? `, and ${n - 5} more.` : "."), link: "/team" });
   await prisma.auditLog.createMany({ data: due.map((d) => ({ userName: "System", category: "TEAM", action: "INACTIVITY_ALERT_SENT", entityType: "User", entityId: d.id, entityLabel: d.row.name, detail: `${d.row.days} days without an enquiry` })) });
   return result;
 }
