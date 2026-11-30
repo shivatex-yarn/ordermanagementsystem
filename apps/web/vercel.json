@@ -6,6 +6,10 @@
       "schedule": "0 5 * * *"
     },
     {
+      "path": "/api/cron/inactivity-reminder",
+      "schedule": "10 5 * * *"
+    },
+    {
       "path": "/api/cron/weekly-report",
       "schedule": "30 4 * * 1"
     }
