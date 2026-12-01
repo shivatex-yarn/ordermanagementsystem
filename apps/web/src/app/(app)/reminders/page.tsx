@@ -60,9 +60,9 @@ export default function RemindersPage() {
           <EmptyState icon={BellRing} title="No reminder emails sent yet" description="People who receive a reminder will be listed here with how many they have received." />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] text-sm">
+            <table className="w-full min-w-[720px] text-sm">
               <thead><tr className="bg-[var(--app-surface-sunk)] text-left text-[11px] font-bold uppercase tracking-wide text-[var(--app-ink-3)]">
-                <th className="px-5 py-3">Person</th><th className="px-3 py-3 text-right">No-enquiry reminders</th><th className="px-3 py-3 text-right">Incomplete-enquiry follow-ups</th><th className="px-5 py-3 text-right">Total</th>
+                <th className="px-5 py-3">Person</th><th className="px-3 py-3 text-right align-top">No-enquiry reminders<span className="mt-1 block text-[11px] font-medium normal-case tracking-normal text-[var(--app-ink-3)]">Sent when a person has created no new enquiry for 25+ days</span></th><th className="px-3 py-3 text-right align-top">Incomplete-enquiry follow-ups<span className="mt-1 block text-[11px] font-medium normal-case tracking-normal text-[var(--app-ink-3)]">Sent when an enquiry still has no price or sample details after 30 days</span></th><th className="px-5 py-3 text-right">Total</th>
               </tr></thead>
               <tbody>
                 {data.people.map((p) => (
