@@ -1,16 +1,31 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { BellRing, Download, Loader2 } from "lucide-react";
+import { BellRing, ClipboardCheck, Download, Loader2, MailX, Search, Users } from "lucide-react";
 import { api } from "@/lib/format";
 import { EmptyState, PageHeader, Panel, PanelSkeleton } from "@/components/ui/panel";
+import { cn } from "@/lib/utils";
+import { DailyChart, PeopleBars, type Daily } from "./charts";
 
 type Row = { id: number; name: string; email: string; active: boolean; inactivity: number; followup: number; total: number };
-type Data = { people: Row[]; totals: { people: number; inactivity: number; followup: number } };
+type Data = { daily: Daily[]; people: Row[]; totals: { people: number; inactivity: number; followup: number } };
+
+const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
+
+/** A count as a pill: muted when zero so the people who were actually reminded stand out. */
+function Count({ n, tone }: { n: number; tone: "brand" | "wait" }) {
+  return (
+    <span className={cn("tnum inline-flex min-w-9 justify-center rounded-full border px-2.5 py-1 text-xs font-bold",
+      n === 0 ? "border-[var(--app-line)] bg-[var(--app-surface-sunk)] text-[var(--app-ink-3)]"
+        : tone === "brand" ? "border-[var(--app-brand-line)] bg-[var(--app-brand-tint)] text-[var(--app-brand)]"
+        : "border-[var(--app-wait-line)] bg-[var(--app-wait-bg)] text-[var(--app-wait-ink)]")}>{n}</span>
+  );
+}
 
 export default function RemindersPage() {
   const { data, isLoading } = useQuery({ queryKey: ["reminders"], queryFn: () => api<Data>("/api/reminders"), staleTime: 10_000 });
+  const [q, setQ] = useState("");
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState("");
 
@@ -33,44 +48,93 @@ export default function RemindersPage() {
   }
 
   const t = data?.totals;
+  const rows = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    return (data?.people ?? []).filter((p) => !s || p.name.toLowerCase().includes(s) || p.email.toLowerCase().includes(s));
+  }, [data, q]);
+
+  const cards = [
+    { label: "People reminded", n: t?.people, icon: Users, hint: "Received at least one reminder email", chip: "bg-[var(--app-brand-tint)] text-[var(--app-brand)]" },
+    { label: "No-enquiry reminders", n: t?.inactivity, icon: MailX, hint: "Sent when a person has created no new enquiry for 25+ days", chip: "bg-[var(--app-act-bg)] text-[var(--app-act-ink)]" },
+    { label: "Incomplete-enquiry follow-ups", n: t?.followup, icon: ClipboardCheck, hint: "Sent when an enquiry still has no price or sample details after 30 days", chip: "bg-[var(--app-wait-bg)] text-[var(--app-wait-ink)]" },
+  ];
+
   return (
     <>
       <PageHeader title="Reminder emails" description="How many reminder emails each person has received. Download the full log for the details.">
         <div className="flex flex-col items-end gap-1">
           <button onClick={download} disabled={exporting || !t?.people}
-            className="inline-flex h-10 items-center gap-2 rounded-xl border border-[var(--app-line)] bg-white px-4 text-sm font-semibold text-[var(--app-ink)] shadow-sm transition-colors hover:bg-[var(--app-surface-sunk)] focus:outline-none focus:ring-2 focus:ring-[var(--app-brand)]/20 disabled:cursor-not-allowed disabled:opacity-50">
-            {exporting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Download className="h-4 w-4 text-[var(--app-brand)]" aria-hidden />}
+            className="inline-flex h-10 items-center gap-2 rounded-xl bg-[var(--app-brand)] px-4 text-sm font-semibold text-white shadow-sm transition-opacity hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-[var(--app-brand)]/30 disabled:cursor-not-allowed disabled:opacity-50">
+            {exporting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Download className="h-4 w-4" aria-hidden />}
             {exporting ? "Preparing…" : "Download logs"}
           </button>
           {error ? <p role="alert" className="text-xs font-semibold text-red-600">{error}</p> : null}
         </div>
       </PageHeader>
 
-      <div className="mb-4 grid gap-3 sm:grid-cols-3">
-        {[["People reminded", t?.people], ["No-enquiry reminders sent", t?.inactivity], ["Incomplete-enquiry follow-ups sent", t?.followup]].map(([label, n]) => (
-          <Panel key={label as string} className="p-5">
-            <p className="text-xs font-semibold text-[var(--app-ink-3)]">{label}</p>
-            <p className="tnum mt-1 text-3xl font-extrabold tracking-tight text-[var(--app-ink)]">{n ?? "—"}</p>
+      <div className="mb-5 grid gap-3 sm:grid-cols-3">
+        {cards.map((c) => (
+          <Panel key={c.label} className="p-5">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold text-[var(--app-ink-3)]">{c.label}</p>
+                <p className="tnum mt-1.5 text-4xl font-extrabold tracking-tight text-[var(--app-ink)]">{c.n ?? "—"}</p>
+              </div>
+              <span className={cn("grid h-10 w-10 shrink-0 place-items-center rounded-xl", c.chip)}><c.icon className="h-5 w-5" aria-hidden /></span>
+            </div>
+            <p className="mt-3 text-xs leading-relaxed text-[var(--app-ink-3)]">{c.hint}</p>
           </Panel>
         ))}
       </div>
 
+      {t?.people ? (
+        <div className="mb-5 grid gap-3 lg:grid-cols-5">
+          <Panel className="lg:col-span-3">
+            <div className="px-5 pt-4"><h2 className="text-sm font-bold text-[var(--app-ink)]">Emails sent per day</h2><p className="text-xs text-[var(--app-ink-3)]">Last 30 days</p></div>
+            <DailyChart data={data!.daily} />
+          </Panel>
+          <Panel className="lg:col-span-2">
+            <div className="px-5 pt-4"><h2 className="text-sm font-bold text-[var(--app-ink)]">Most reminded people</h2><p className="text-xs text-[var(--app-ink-3)]">Top {Math.min(6, data!.people.length)} by emails received</p></div>
+            <PeopleBars data={data!.people.slice(0, 6).map((p) => ({ name: p.name, inactivity: p.inactivity, followup: p.followup }))} />
+          </Panel>
+        </div>
+      ) : null}
+
       <Panel>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--app-line-soft)] p-4">
+          <div className="relative min-w-[14rem] flex-1 sm:max-w-sm">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--app-ink-3)]" aria-hidden />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name or email" aria-label="Search people"
+              className="h-10 w-full rounded-xl border border-[var(--app-line)] bg-[var(--app-surface-sunk)] pl-9 pr-3 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--app-brand)]/20" />
+          </div>
+          {t?.people ? <p className="tnum text-xs font-semibold text-[var(--app-ink-3)]">{rows.length} of {t.people} people</p> : null}
+        </div>
+
         {isLoading && !data ? <PanelSkeleton className="m-4 h-64" /> : !data?.people.length ? (
           <EmptyState icon={BellRing} title="No reminder emails sent yet" description="People who receive a reminder will be listed here with how many they have received." />
+        ) : !rows.length ? (
+          <EmptyState icon={Search} title="No one matches" description="Try a different name or email." />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[720px] text-sm">
+            <table className="w-full min-w-[640px] text-sm">
               <thead><tr className="bg-[var(--app-surface-sunk)] text-left text-[11px] font-bold uppercase tracking-wide text-[var(--app-ink-3)]">
-                <th className="px-5 py-3">Person</th><th className="px-3 py-3 text-right align-top">No-enquiry reminders<span className="mt-1 block text-[11px] font-medium normal-case tracking-normal text-[var(--app-ink-3)]">Sent when a person has created no new enquiry for 25+ days</span></th><th className="px-3 py-3 text-right align-top">Incomplete-enquiry follow-ups<span className="mt-1 block text-[11px] font-medium normal-case tracking-normal text-[var(--app-ink-3)]">Sent when an enquiry still has no price or sample details after 30 days</span></th><th className="px-5 py-3 text-right">Total</th>
+                <th className="px-5 py-3">Person</th><th className="px-3 py-3 text-center">No-enquiry reminders</th><th className="px-3 py-3 text-center">Incomplete-enquiry follow-ups</th><th className="px-5 py-3 text-right">Total</th>
               </tr></thead>
               <tbody>
-                {data.people.map((p) => (
-                  <tr key={p.id} className="border-t border-[var(--app-line-soft)] hover:bg-[var(--app-surface-sunk)]">
-                    <td className="px-5 py-3.5"><span className="font-semibold text-[var(--app-ink)]">{p.name}</span>{!p.active ? <span className="ml-2 text-[11px] text-[var(--app-ink-3)]">inactive</span> : null}<span className="block text-xs text-[var(--app-ink-3)]">{p.email}</span></td>
-                    <td className="tnum px-3 py-3.5 text-right text-[var(--app-ink-2)]">{p.inactivity}</td>
-                    <td className="tnum px-3 py-3.5 text-right text-[var(--app-ink-2)]">{p.followup}</td>
-                    <td className="tnum px-5 py-3.5 text-right font-bold text-[var(--app-ink)]">{p.total}</td>
+                {rows.map((p) => (
+                  <tr key={p.id} className="border-t border-[var(--app-line-soft)] transition-colors hover:bg-[var(--app-surface-sunk)]">
+                    <td className="px-5 py-3.5">
+                      <div className="flex items-center gap-3">
+                        <span aria-hidden className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[var(--app-brand-tint)] text-xs font-bold text-[var(--app-brand)]">{initials(p.name)}</span>
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold text-[var(--app-ink)]">{p.name}{!p.active ? <span className="ml-2 rounded-full bg-[var(--app-surface-sunk)] px-2 py-0.5 text-[10px] font-bold uppercase text-[var(--app-ink-3)]">Inactive</span> : null}</p>
+                          <p className="truncate text-xs text-[var(--app-ink-3)]">{p.email}</p>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-3 py-3.5 text-center"><Count n={p.inactivity} tone="brand" /></td>
+                    <td className="px-3 py-3.5 text-center"><Count n={p.followup} tone="wait" /></td>
+                    <td className="tnum px-5 py-3.5 text-right text-base font-extrabold text-[var(--app-ink)]">{p.total}</td>
                   </tr>
                 ))}
               </tbody>

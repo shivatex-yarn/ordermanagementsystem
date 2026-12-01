@@ -26,7 +26,23 @@ export async function GET() {
     return { id: u.id, name: u.name, email: u.email, active: u.active, inactivity, followup, total: inactivity + followup };
   }).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
 
+  // Emails sent per day over the last 30 days (India dates), one count per email type.
+  const IST = 330 * 60_000;
+  const dayOf = (d: Date) => new Date(d.getTime() + IST).toISOString().slice(0, 10);
+  const since = new Date(Date.now() - 29 * 864e5);
+  const recent = await prisma.auditLog.findMany({ where: { action: { in: [...REMINDER_ACTIONS] }, createdAt: { gte: new Date(dayOf(since) + "T00:00:00+05:30") } }, select: { action: true, createdAt: true } });
+  const daily = Array.from({ length: 30 }, (_, i) => {
+    const key = dayOf(new Date(since.getTime() + i * 864e5));
+    const inDay = recent.filter((r) => dayOf(r.createdAt) === key);
+    return {
+      label: new Date(key + "T00:00:00Z").toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" }),
+      inactivity: inDay.filter((r) => r.action === "INACTIVITY_REMINDER_SENT").length,
+      followup: inDay.filter((r) => r.action === "INCOMPLETE_ENQUIRY_FOLLOWUP_SENT").length,
+    };
+  });
+
   return NextResponse.json({
+    daily,
     people: rows,
     totals: { people: rows.length, inactivity: rows.reduce((s, r) => s + r.inactivity, 0), followup: rows.reduce((s, r) => s + r.followup, 0) },
   });
