@@ -5,7 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
-import { BarChart3, Bell, ClipboardList, Gauge, Building2, Globe2, LayoutDashboard, LogOut, Menu, ScrollText, UserCircle, Users, Wallet, X } from "lucide-react";
+import { BarChart3, Bell, BellRing, ClipboardList, Gauge, Building2, Globe2, LayoutDashboard, LogOut, Menu, ScrollText, UserCircle, Users, Wallet, X } from "lucide-react";
 import { NotificationBell } from "@/components/notification-bell";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { performLogout } from "@/components/logout-button";
@@ -30,6 +30,7 @@ const NAV: NavItem[] = [
   { href: "/organizations", label: "Organizations", icon: Building2, roles: ["SUPER_ADMIN"] },
   { href: "/team", label: "Team", icon: Users, roles: ["SUPER_ADMIN"] },
   { href: "/audit", label: "Audit log", icon: ScrollText, roles: ["SUPER_ADMIN"] },
+  { href: "/reminders", label: "Reminder emails", icon: BellRing, roles: ["SUPER_ADMIN"] },
   { href: "/notifications", label: "Notifications", icon: Bell, roles: ["SUPER_ADMIN", "MANAGING_DIRECTOR", "ACCOUNTS", "MARKETING", "SALES"] },
 ];
 

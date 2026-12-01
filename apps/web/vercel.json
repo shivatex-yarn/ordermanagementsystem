@@ -6,7 +6,15 @@
       "schedule": "0 5 * * *"
     },
     {
-      "path": "/api/cron/inactivity-reminder",
+      "path": "/api/cron/inactivity-reminder?at=1015",
+      "schedule": "45 4 * * *"
+    },
+    {
+      "path": "/api/cron/inactivity-reminder?at=1030",
+      "schedule": "0 5 * * *"
+    },
+    {
+      "path": "/api/cron/inactivity-reminder?at=1040",
       "schedule": "10 5 * * *"
     },
     {
