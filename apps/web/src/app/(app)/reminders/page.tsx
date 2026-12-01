@@ -80,7 +80,7 @@ export default function RemindersPage() {
     <>
       <PageHeader title="Reminder emails" description="How many reminder emails each person has received. The download follows the division and organization you pick.">
         <div className="flex flex-col items-end gap-1">
-          <button onClick={download} disabled={exporting || !t?.people}
+          <button onClick={download} disabled={exporting || !data}
             className="inline-flex h-10 items-center gap-2 rounded-xl bg-[var(--app-brand)] px-4 text-sm font-semibold text-white shadow-sm transition-opacity hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-[var(--app-brand)]/30 disabled:cursor-not-allowed disabled:opacity-50">
             {exporting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Download className="h-4 w-4" aria-hidden />}
             {exporting ? "Preparing…" : "Download logs"}

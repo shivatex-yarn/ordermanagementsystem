@@ -2,6 +2,7 @@ import ExcelJS from "exceljs";
 import { prisma } from "@/lib/db";
 import { withRole } from "@/lib/with-auth";
 import { reminderUserScope } from "@/lib/reminder-filter";
+import { dueReminderIds } from "@/lib/inactivity-reminder";
 
 export const dynamic = "force-dynamic";
 
@@ -21,10 +22,12 @@ export async function GET(req: Request) {
   const allowed = Object.keys(scope).length ? (await prisma.user.findMany({ where: scope, select: { id: true } })).map((u) => u.id) : null;
   const logs = await prisma.auditLog.findMany({ where: { action: { in: Object.keys(TYPE) }, entityId: allowed ? { in: allowed } : { not: null } }, orderBy: { createdAt: "desc" } });
   const users = await prisma.user.findMany({
-    where: { id: { in: [...new Set(logs.map((l) => l.entityId as number))] } },
+    // Everyone the reminders apply to, plus anyone with a send on record, so the file is useful before the first send too.
+    where: { AND: [scope, { OR: [{ id: { in: [...new Set(logs.map((l) => l.entityId as number))] } }, { role: "MARKETING", active: true, divisions: { some: {} } }] }] },
     select: { id: true, name: true, email: true, employeeCode: true, organization: { select: { name: true } }, divisions: { select: { division: { select: { name: true } } } } },
   });
   const byId = new Map(users.map((u) => [u.id, u]));
+  const due = await dueReminderIds();
   // Each person's most recent sign-in, so the log shows whether they are actually using the system.
   const sessions = await prisma.userLoginSession.findMany({ where: { userId: { in: users.map((u) => u.id) } }, orderBy: { loggedInAt: "desc" }, select: { userId: true, loggedInAt: true, ipAddress: true, userAgent: true } });
   const lastLogin = new Map<number, (typeof sessions)[number]>();
@@ -78,8 +81,8 @@ export async function GET(req: Request) {
 
   // Sheet 1: one row per person, numbers only.
   const sum = wb.addWorksheet("Summary", { views: [{ showGridLines: false }] });
-  banner(sum, "Reminder emails: summary", 7);
-  sum.getRow(4).values = ["Person", "Organization", "Division(s)", "No-enquiry reminders", "Incomplete-enquiry follow-ups", "Total sent", "Failed"];
+  banner(sum, "Reminder emails: summary", 8);
+  sum.getRow(4).values = ["Person", "Organization", "Division(s)", "Next reminder", "No-enquiry reminders", "Incomplete-enquiry follow-ups", "Total sent", "Failed"];
   styleHeader(sum.getRow(4));
   const people = users.map((u) => {
     const mine = logs.filter((l) => l.entityId === u.id);
@@ -89,11 +92,11 @@ export async function GET(req: Request) {
     return { u, a, f, x };
   }).sort((x, y) => y.a + y.f - (x.a + x.f) || x.u.name.localeCompare(y.u.name));
   people.forEach(({ u, a, f, x }, i) => {
-    const r = sum.addRow([u.name, u.organization?.name ?? "", u.divisions.map((d) => d.division.name).join(", "), a, f, a + f, x]);
-    styleBody(r, i, [4, 5, 6, 7]);
-    r.getCell(6).font = { ...font, bold: true };
+    const r = sum.addRow([u.name, u.organization?.name ?? "", u.divisions.map((d) => d.division.name).join(", "), due.has(u.id) ? "Reminder due" : "Not due", a, f, a + f, x]);
+    styleBody(r, i, [4, 5, 6, 7, 8]);
+    r.getCell(7).font = { ...font, bold: true };
   });
-  const tot = sum.addRow(["Total", "", "", people.reduce((n, p) => n + p.a, 0), people.reduce((n, p) => n + p.f, 0), people.reduce((n, p) => n + p.a + p.f, 0), people.reduce((n, p) => n + p.x, 0)]);
+  const tot = sum.addRow(["Total", "", "", "", people.reduce((n, p) => n + p.a, 0), people.reduce((n, p) => n + p.f, 0), people.reduce((n, p) => n + p.a + p.f, 0), people.reduce((n, p) => n + p.x, 0)]);
   tot.height = 24;
   tot.eachCell({ includeEmpty: true }, (c, n) => {
     c.font = { ...font, bold: true };
@@ -101,7 +104,7 @@ export async function GET(req: Request) {
     c.border = border;
     c.alignment = { vertical: "middle", horizontal: n >= 4 ? "center" : "left", indent: n >= 4 ? 0 : 1 };
   });
-  [28, 24, 28, 22, 30, 12, 12].forEach((w, i) => (sum.getColumn(i + 1).width = w));
+  [28, 24, 28, 16, 22, 30, 12, 12].forEach((w, i) => (sum.getColumn(i + 1).width = w));
   sum.views = [{ showGridLines: false, state: "frozen", ySplit: 4 }];
 
   // Sheet 2: one row per email sent.
