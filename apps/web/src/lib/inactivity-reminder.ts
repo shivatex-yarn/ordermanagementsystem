@@ -132,20 +132,24 @@ async function findDueReminders(now: Date): Promise<{ result: ReminderResult; du
   });
   result.checked = people.length;
 
+  // Two bulk queries instead of two per person: each person's latest enquiry, and every reminder already sent.
+  const ids = people.map((p) => p.id);
+  const [lastOrders, sent] = await Promise.all([
+    prisma.order.groupBy({ by: ["createdById"], where: { createdById: { in: ids } }, _max: { createdAt: true } }),
+    prisma.auditLog.groupBy({ by: ["entityId"], where: { action: "INACTIVITY_REMINDER_SENT", entityType: "User", entityId: { in: ids } }, _max: { createdAt: true } }),
+  ]);
+  const lastOrder = new Map(lastOrders.map((o) => [o.createdById, o._max.createdAt]));
+  const lastSent = new Map(sent.map((x) => [x.entityId as number, x._max.createdAt]));
+
   const due: DueRow[] = [];
   for (const p of people) {
-    const last = await prisma.order.findFirst({ where: { createdById: p.id }, orderBy: { createdAt: "desc" }, select: { createdAt: true } });
-    const since = last?.createdAt ?? p.createdAt;
+    const since = lastOrder.get(p.id) ?? p.createdAt;
     const days = Math.floor((now.getTime() - since.getTime()) / DAY);
     if (days < REMINDER_AFTER_DAYS) continue;
     result.inactive++;
-    const prev = await prisma.auditLog.findFirst({
-      where: { action: "INACTIVITY_REMINDER_SENT", entityType: "User", entityId: p.id },
-      orderBy: { createdAt: "desc" },
-      select: { createdAt: true },
-    });
     // One email per stretch of inactivity: already reminded since their last enquiry (or joining) means no more.
-    if (prev && prev.createdAt > since) { result.skippedRecent++; continue; }
+    const prev = lastSent.get(p.id);
+    if (prev && prev > since) { result.skippedRecent++; continue; }
     due.push({ id: p.id, name: p.name, email: p.email, days });
   }
   return { result, due };
