@@ -41,7 +41,7 @@ export async function GET(req: Request) {
   for (const l of logs) {
     const u = byId.get(l.entityId as number);
     const ll = lastLogin.get(l.entityId as number);
-    ws.addRow({ when: fmt(l.createdAt), code: u?.employeeCode ?? "", name: u?.name ?? l.entityLabel ?? "", email: u?.email ?? "", org: u?.organization?.name ?? "", div: u?.divisions.map((d) => d.division.name).join(", ") ?? "", type: TYPE[l.action], detail: l.detail ?? "",
+    ws.addRow({ when: fmt(l.createdAt), code: u?.employeeCode ?? "", name: u?.name ?? l.entityLabel ?? "", email: u?.email ?? "", org: u?.organization?.name ?? "", div: u?.divisions.map((d) => d.division.name).join(", ") ?? "", type: TYPE[l.action], detail: l.action === "INACTIVITY_REMINDER_SENT" ? "Reminder emailed: no recent enquiry activity" : l.detail ?? "",
       login: ll ? fmt(ll.loggedInAt) : "Never signed in", ip: ll?.ipAddress ?? "", device: ll?.userAgent ?? "" });
   }
   ws.getRow(1).font = { bold: true };

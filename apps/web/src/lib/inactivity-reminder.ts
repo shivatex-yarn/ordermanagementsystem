@@ -173,7 +173,7 @@ export async function runInactivityReminders(now = new Date()): Promise<Reminder
     if (!r.ok) { result.failed++; console.error("[inactivity-reminder] not sent to", d.email, r.error); return r; }
     result.sent++;
     // Recorded only after a real send, so a failed one is retried on the next run.
-    await prisma.auditLog.create({ data: { userName: "System", category: "TEAM", action: "INACTIVITY_REMINDER_SENT", entityType: "User", entityId: d.id, entityLabel: d.name, detail: `Reminder emailed after ${d.days} days without an enquiry` } });
+    await prisma.auditLog.create({ data: { userName: "System", category: "TEAM", action: "INACTIVITY_REMINDER_SENT", entityType: "User", entityId: d.id, entityLabel: d.name, detail: "Reminder emailed: no recent enquiry activity" } });
     return r;
   }));
   return result;
