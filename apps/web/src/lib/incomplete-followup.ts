@@ -109,7 +109,7 @@ export async function runIncompleteEnquiryFollowups(now = new Date()): Promise<F
 
   await sendEmailsThrottled([...byPerson.values()].map((g) => async () => {
     const r = await sendEmail({ to: g.email, ...renderIncompleteFollowupEmail(g.name, g.rows) });
-    if (!r.ok) { result.failed++; console.error("[incomplete-followup] not sent to", g.email, r.error); return r; }
+    if (!r.ok) { result.failed++; console.error("[incomplete-followup] not sent to", g.email, r.error); await prisma.auditLog.create({ data: { userName: "System", category: "TEAM", action: "INCOMPLETE_ENQUIRY_FOLLOWUP_FAILED", entityType: "User", entityId: g.userId, entityLabel: g.name, detail: `Could not send: ${(r.error ?? "unknown error").slice(0, 200)}` } }).catch(() => undefined); return r; }
     result.sent++;
     result.enquiries += g.rows.length;
     // Recorded only after a real send, so a failed one is retried on the next run.

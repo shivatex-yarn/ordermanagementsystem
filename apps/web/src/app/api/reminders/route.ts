@@ -6,6 +6,7 @@ import { reminderUserScope } from "@/lib/reminder-filter";
 export const dynamic = "force-dynamic";
 
 const REMINDER_ACTIONS = ["INACTIVITY_REMINDER_SENT", "INCOMPLETE_ENQUIRY_FOLLOWUP_SENT"] as const;
+const FAILED_ACTIONS = ["INACTIVITY_REMINDER_FAILED", "INCOMPLETE_ENQUIRY_FOLLOWUP_FAILED"] as const;
 
 /** Super admin: how many reminder emails each person has received (numbers only). */
 export async function GET(req: Request) {
@@ -19,7 +20,7 @@ export async function GET(req: Request) {
 
   const groups = await prisma.auditLog.groupBy({
     by: ["entityId", "action"],
-    where: { action: { in: [...REMINDER_ACTIONS] }, entityId: entity },
+    where: { action: { in: [...REMINDER_ACTIONS, ...FAILED_ACTIONS] }, entityId: entity },
     _count: { _all: true },
   });
   const ids = [...new Set(groups.map((g) => g.entityId as number))];
@@ -33,7 +34,8 @@ export async function GET(req: Request) {
     const count = (a: string) => groups.find((g) => g.entityId === u.id && g.action === a)?._count._all ?? 0;
     const inactivity = count("INACTIVITY_REMINDER_SENT");
     const followup = count("INCOMPLETE_ENQUIRY_FOLLOWUP_SENT");
-    return { id: u.id, name: u.name, email: u.email, active: u.active, organization: u.organization?.name ?? null, divisions: u.divisions.map((d) => d.division.name).sort(), inactivity, followup, total: inactivity + followup };
+    const failed = count("INACTIVITY_REMINDER_FAILED") + count("INCOMPLETE_ENQUIRY_FOLLOWUP_FAILED");
+    return { failed, id: u.id, name: u.name, email: u.email, active: u.active, organization: u.organization?.name ?? null, divisions: u.divisions.map((d) => d.division.name).sort(), inactivity, followup, total: inactivity + followup };
   }).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
 
   // Emails sent per day over the last 30 days (India dates), one count per email type.
@@ -54,6 +56,6 @@ export async function GET(req: Request) {
   return NextResponse.json({
     daily, divisions, organizations,
     people: rows,
-    totals: { people: rows.length, inactivity: rows.reduce((s, r) => s + r.inactivity, 0), followup: rows.reduce((s, r) => s + r.followup, 0) },
+    totals: { failed: rows.reduce((s, r) => s + r.failed, 0), people: rows.filter((r) => r.total > 0).length, inactivity: rows.reduce((s, r) => s + r.inactivity, 0), followup: rows.reduce((s, r) => s + r.followup, 0) },
   });
 }
