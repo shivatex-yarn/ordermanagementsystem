@@ -111,6 +111,11 @@ export function renderReminderListEmail(rows: DueRow[]): { subject: string; html
   return { subject, html, text };
 }
 
+/** A failed send is written to the audit log (so the Reminder emails page and download show it) and retried on the next day's run. */
+async function logFailure(action: string, userId: number | null, name: string, error?: string) {
+  await prisma.auditLog.create({ data: { userName: "System", category: "TEAM", action, entityType: userId ? "User" : null, entityId: userId, entityLabel: name, detail: `Could not send: ${(error ?? "unknown error").slice(0, 200)}` } }).catch(() => undefined);
+}
+
 export type ReminderResult = { checked: number; inactive: number; sent: number; skippedRecent: number; failed: number };
 
 async function loadGuide(): Promise<Array<{ filename: string; content: Buffer }> | undefined> {
@@ -155,8 +160,8 @@ export async function emailReminderListToAdmins(now = new Date()): Promise<{ due
   const list = renderReminderListEmail([...due].sort((a, b) => b.days - a.days));
   const sample = renderInactivityReminderEmail(due[0].name);
   await sendEmailsThrottled(admins.flatMap((a) => [
-    () => sendEmail({ to: a.email, ...list }),
-    () => sendEmail({ to: a.email, ...sample, subject: `[Sample] ${sample.subject}`, attachments }),
+    async () => { const r = await sendEmail({ to: a.email, ...list }); if (!r.ok) await logFailure("INACTIVITY_LIST_FAILED", null, a.email, r.error); return r; },
+    async () => { const r = await sendEmail({ to: a.email, ...sample, subject: `[Sample] ${sample.subject}`, attachments }); if (!r.ok) await logFailure("INACTIVITY_LIST_FAILED", null, a.email, r.error); return r; },
   ]));
   return { due: due.length, admins: admins.length };
 }
@@ -170,7 +175,7 @@ export async function runInactivityReminders(now = new Date()): Promise<Reminder
   await sendEmailsThrottled(due.map((d) => async () => {
     const mail = renderInactivityReminderEmail(d.name);
     const r = await sendEmail({ to: d.email, ...mail, attachments });
-    if (!r.ok) { result.failed++; console.error("[inactivity-reminder] not sent to", d.email, r.error); return r; }
+    if (!r.ok) { result.failed++; console.error("[inactivity-reminder] not sent to", d.email, r.error); await logFailure("INACTIVITY_REMINDER_FAILED", d.id, d.name, r.error); return r; }
     result.sent++;
     // Recorded only after a real send, so a failed one is retried on the next run.
     await prisma.auditLog.create({ data: { userName: "System", category: "TEAM", action: "INACTIVITY_REMINDER_SENT", entityType: "User", entityId: d.id, entityLabel: d.name, detail: "Reminder emailed: no recent enquiry activity" } });
