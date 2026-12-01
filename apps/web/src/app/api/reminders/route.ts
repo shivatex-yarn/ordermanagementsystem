@@ -23,7 +23,7 @@ export async function GET(req: Request) {
     _count: { _all: true },
   });
   const ids = [...new Set(groups.map((g) => g.entityId as number))];
-  const users = await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, email: true, active: true } });
+  const users = await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, email: true, active: true, organization: { select: { name: true } }, divisions: { select: { division: { select: { name: true } } } } } });
   const [divisions, organizations] = await Promise.all([
     prisma.division.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
     prisma.organization.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
@@ -33,7 +33,7 @@ export async function GET(req: Request) {
     const count = (a: string) => groups.find((g) => g.entityId === u.id && g.action === a)?._count._all ?? 0;
     const inactivity = count("INACTIVITY_REMINDER_SENT");
     const followup = count("INCOMPLETE_ENQUIRY_FOLLOWUP_SENT");
-    return { id: u.id, name: u.name, email: u.email, active: u.active, inactivity, followup, total: inactivity + followup };
+    return { id: u.id, name: u.name, email: u.email, active: u.active, organization: u.organization?.name ?? null, divisions: u.divisions.map((d) => d.division.name).sort(), inactivity, followup, total: inactivity + followup };
   }).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
 
   // Emails sent per day over the last 30 days (India dates), one count per email type.

@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import { selectClass } from "@/components/ui/field";
 import { DailyChart, PeopleBars, type Daily } from "./charts";
 
-type Row = { id: number; name: string; email: string; active: boolean; inactivity: number; followup: number; total: number };
+type Row = { id: number; name: string; email: string; active: boolean; organization: string | null; divisions: string[]; inactivity: number; followup: number; total: number };
 type Opt = { id: number; name: string };
 type Data = { daily: Daily[]; divisions: Opt[]; organizations: Opt[]; people: Row[]; totals: { people: number; inactivity: number; followup: number } };
 
@@ -134,9 +134,9 @@ export default function RemindersPage() {
           <EmptyState icon={Search} title="No one matches" description="Try a different name or email." />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] text-sm">
+            <table className="w-full min-w-[860px] text-sm">
               <thead><tr className="bg-[var(--app-surface-sunk)] text-left text-[11px] font-bold uppercase tracking-wide text-[var(--app-ink-3)]">
-                <th className="px-5 py-3">Person</th><th className="px-3 py-3 text-center">No-enquiry reminders</th><th className="px-3 py-3 text-center">Incomplete-enquiry follow-ups</th><th className="px-5 py-3 text-right">Total</th>
+                <th className="px-5 py-3">Person</th><th className="px-3 py-3">Organization</th><th className="px-3 py-3">Division</th><th className="px-3 py-3 text-center">No-enquiry reminders</th><th className="px-3 py-3 text-center">Incomplete-enquiry follow-ups</th><th className="px-5 py-3 text-right">Total</th>
               </tr></thead>
               <tbody>
                 {rows.map((p) => (
@@ -150,6 +150,8 @@ export default function RemindersPage() {
                         </div>
                       </div>
                     </td>
+                    <td className="px-3 py-3.5 text-[var(--app-ink-2)]">{p.organization ?? "—"}</td>
+                    <td className="px-3 py-3.5">{p.divisions.length ? <div className="flex flex-wrap gap-1">{p.divisions.map((d) => <span key={d} className="rounded-full border border-[var(--app-line)] bg-[var(--app-surface-sunk)] px-2 py-0.5 text-[11px] font-semibold text-[var(--app-ink-2)]">{d}</span>)}</div> : <span className="text-[var(--app-ink-3)]">—</span>}</td>
                     <td className="px-3 py-3.5 text-center"><Count n={p.inactivity} tone="brand" /></td>
                     <td className="px-3 py-3.5 text-center"><Count n={p.followup} tone="wait" /></td>
                     <td className="tnum px-5 py-3.5 text-right text-base font-extrabold text-[var(--app-ink)]">{p.total}</td>
