@@ -1,6 +1,6 @@
 import { NextResponse, after } from "next/server";
 import { runInactivityCheckIfDue } from "@/lib/inactivity";
-import { runInactivityReminderIfDue } from "@/lib/inactivity-reminder";
+import { runDailyReminderJobs } from "@/lib/inactivity-reminder";
 import { runWeeklyReportIfDue } from "@/lib/weekly-report";
 import { prisma } from "@/lib/db";
 import { withAuth } from "@/lib/with-auth";
@@ -31,7 +31,7 @@ export async function GET() {
     if (!user || !user.active) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
-    after(() => runInactivityReminderIfDue()); // daily 10:40 IST reminder to inactive Marketing people
+    after(() => runDailyReminderJobs()); // daily 10:15 / 10:30 / 10:40 IST reminder emails
     after(() => runInactivityCheckIfDue()); // daily 10:30 IST check, runs once, after the response
     after(() => runWeeklyReportIfDue()); // Monday 10:00 IST weekly report, sent once
     const { divisions, ...rest } = user;
