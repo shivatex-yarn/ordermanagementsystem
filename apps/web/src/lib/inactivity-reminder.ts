@@ -151,6 +151,11 @@ async function findDueReminders(now: Date): Promise<{ result: ReminderResult; du
   return { result, due };
 }
 
+/** Ids of the people who would get the 25-day reminder on the next run (used by the Reminder emails page). */
+export async function dueReminderIds(now = new Date()): Promise<Set<number>> {
+  return new Set((await findDueReminders(now)).due.map((d) => d.id));
+}
+
 /** 10:30 AM IST: tells every Super Admin who will get the reminder at 10:40, plus a sample of the email. Sends nothing when nobody is due. */
 export async function emailReminderListToAdmins(now = new Date()): Promise<{ due: number; admins: number }> {
   const { due } = await findDueReminders(now);
