@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { withRole } from "@/lib/with-auth";
 import { reminderUserScope } from "@/lib/reminder-filter";
+import { dueReminderIds } from "@/lib/inactivity-reminder";
+import { loadPendingFollowups } from "@/lib/incomplete-followup";
 
 export const dynamic = "force-dynamic";
 
@@ -23,8 +25,11 @@ export async function GET(req: Request) {
     where: { action: { in: [...REMINDER_ACTIONS, ...FAILED_ACTIONS] }, entityId: entity },
     _count: { _all: true },
   });
+  // The list is everyone the reminders apply to (active Marketing people in a division) plus anyone who has a send on record,
+  // so it is never empty just because nothing has been sent yet.
+  const [due, pending] = await Promise.all([dueReminderIds(), loadPendingFollowups()]);
   const ids = [...new Set(groups.map((g) => g.entityId as number))];
-  const users = await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, email: true, active: true, organization: { select: { name: true } }, divisions: { select: { division: { select: { name: true } } } } } });
+  const users = await prisma.user.findMany({ where: { AND: [scope, { OR: [{ id: { in: ids } }, { role: "MARKETING", active: true, divisions: { some: {} } }] }] }, select: { id: true, name: true, email: true, active: true, organization: { select: { name: true } }, divisions: { select: { division: { select: { name: true } } } } } });
   const [divisions, organizations] = await Promise.all([
     prisma.division.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
     prisma.organization.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
@@ -35,8 +40,8 @@ export async function GET(req: Request) {
     const inactivity = count("INACTIVITY_REMINDER_SENT");
     const followup = count("INCOMPLETE_ENQUIRY_FOLLOWUP_SENT");
     const failed = count("INACTIVITY_REMINDER_FAILED") + count("INCOMPLETE_ENQUIRY_FOLLOWUP_FAILED");
-    return { failed, id: u.id, name: u.name, email: u.email, active: u.active, organization: u.organization?.name ?? null, divisions: u.divisions.map((d) => d.division.name).sort(), inactivity, followup, total: inactivity + followup };
-  }).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
+    return { dueReminder: due.has(u.id), pendingFollowups: pending.get(u.id)?.rows.length ?? 0, failed, id: u.id, name: u.name, email: u.email, active: u.active, organization: u.organization?.name ?? null, divisions: u.divisions.map((d) => d.division.name).sort(), inactivity, followup, total: inactivity + followup };
+  }).sort((a, b) => Number(b.dueReminder) - Number(a.dueReminder) || b.total - a.total || a.name.localeCompare(b.name));
 
   // Emails sent per day over the last 30 days (India dates), one count per email type.
   const IST = 330 * 60_000;
@@ -56,6 +61,6 @@ export async function GET(req: Request) {
   return NextResponse.json({
     daily, divisions, organizations,
     people: rows,
-    totals: { failed: rows.reduce((s, r) => s + r.failed, 0), people: rows.filter((r) => r.total > 0).length, inactivity: rows.reduce((s, r) => s + r.inactivity, 0), followup: rows.reduce((s, r) => s + r.followup, 0) },
+    totals: { due: rows.filter((r) => r.dueReminder).length, pendingFollowups: rows.reduce((n, r) => n + r.pendingFollowups, 0), failed: rows.reduce((s, r) => s + r.failed, 0), people: rows.filter((r) => r.total > 0).length, inactivity: rows.reduce((s, r) => s + r.inactivity, 0), followup: rows.reduce((s, r) => s + r.followup, 0) },
   });
 }

@@ -59,11 +59,11 @@ export function renderIncompleteFollowupEmail(name: string, rows: PendingEnquiry
   return { subject, html, text };
 }
 
-export type FollowupResult = { people: number; enquiries: number; sent: number; failed: number };
+type Pending = Map<number, { userId: number; name: string; email: string; rows: PendingEnquiry[] }>;
 
-/** One digest per person for open enquiries with no price / no sample details after 30 days. Each enquiry is followed up once, never repeated. */
-export async function runIncompleteEnquiryFollowups(now = new Date()): Promise<FollowupResult> {
-  const result: FollowupResult = { people: 0, enquiries: 0, sent: 0, failed: 0 };
+/** Open enquiries (not yet followed up) with no price / no sample details after 30 days, grouped by the person who entered them. */
+export async function loadPendingFollowups(now = new Date()): Promise<Pending> {
+  const byPerson: Pending = new Map();
   const cutoff = new Date(now.getTime() - FOLLOWUP_AFTER_DAYS * DAY);
   const orders = await prisma.order.findMany({
     where: {
@@ -78,7 +78,7 @@ export async function runIncompleteEnquiryFollowups(now = new Date()): Promise<F
     },
     orderBy: { createdAt: "asc" },
   });
-  if (!orders.length) return result;
+  if (!orders.length) return byPerson;
 
   const done = await prisma.auditLog.findMany({
     where: { action: "INCOMPLETE_ENQUIRY_FOLLOWUP_ORDER", entityType: "Order", entityId: { in: orders.map((o) => o.id) } },
@@ -86,7 +86,6 @@ export async function runIncompleteEnquiryFollowups(now = new Date()): Promise<F
   });
   const already = new Set(done.map((d) => d.entityId));
 
-  const byPerson = new Map<number, { userId: number; name: string; email: string; rows: PendingEnquiry[] }>();
   for (const o of orders) {
     if (already.has(o.id)) continue;
     const missing: string[] = [];
@@ -105,6 +104,15 @@ export async function runIncompleteEnquiryFollowups(now = new Date()): Promise<F
     g.rows.push({ id: o.id, orderNumber: o.orderNumber, client: o.companyName || o.customerName, division: o.division.name, missing, details });
     byPerson.set(o.createdById, g);
   }
+  return byPerson;
+}
+
+export type FollowupResult = { people: number; enquiries: number; sent: number; failed: number };
+
+/** One digest per person for open enquiries with no price / no sample details after 30 days. Each enquiry is followed up once, never repeated. */
+export async function runIncompleteEnquiryFollowups(now = new Date()): Promise<FollowupResult> {
+  const result: FollowupResult = { people: 0, enquiries: 0, sent: 0, failed: 0 };
+  const byPerson = await loadPendingFollowups(now);
   result.people = byPerson.size;
 
   await sendEmailsThrottled([...byPerson.values()].map((g) => async () => {

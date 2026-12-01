@@ -9,9 +9,9 @@ import { cn } from "@/lib/utils";
 import { selectClass } from "@/components/ui/field";
 import { DailyChart, PeopleBars, type Daily } from "./charts";
 
-type Row = { id: number; name: string; email: string; active: boolean; organization: string | null; divisions: string[]; inactivity: number; followup: number; failed: number; total: number };
+type Row = { id: number; name: string; email: string; active: boolean; organization: string | null; divisions: string[]; inactivity: number; followup: number; failed: number; total: number; dueReminder: boolean; pendingFollowups: number };
 type Opt = { id: number; name: string };
-type Data = { daily: Daily[]; divisions: Opt[]; organizations: Opt[]; people: Row[]; totals: { failed: number; people: number; inactivity: number; followup: number } };
+type Data = { daily: Daily[]; divisions: Opt[]; organizations: Opt[]; people: Row[]; totals: { due: number; pendingFollowups: number; failed: number; people: number; inactivity: number; followup: number } };
 
 const PAGE_SIZE = 10;
 const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
@@ -69,6 +69,7 @@ export default function RemindersPage() {
   const last = Math.min(rows.length, current * PAGE_SIZE);
 
   const cards = [
+    { label: "Due for reminder", n: t?.due, icon: BellRing, hint: "Will get the no-enquiry reminder at the next 10:40 AM run", chip: t?.due ? "bg-[var(--app-act-bg)] text-[var(--app-act-ink)]" : "bg-[var(--app-surface-sunk)] text-[var(--app-ink-3)]" },
     { label: "People reminded", n: t?.people, icon: Users, hint: "Received at least one reminder email", chip: "bg-[var(--app-brand-tint)] text-[var(--app-brand)]" },
     { label: "No-enquiry reminders", n: t?.inactivity, icon: MailX, hint: "Sent when a person has created no new enquiry for 25+ days", chip: "bg-[var(--app-act-bg)] text-[var(--app-act-ink)]" },
     { label: "Incomplete-enquiry follow-ups", n: t?.followup, icon: ClipboardCheck, hint: "Sent when an enquiry still has no price or sample details after 30 days", chip: "bg-[var(--app-wait-bg)] text-[var(--app-wait-ink)]" },
@@ -88,7 +89,7 @@ export default function RemindersPage() {
         </div>
       </PageHeader>
 
-      <div className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         {cards.map((c) => (
           <Panel key={c.label} className="p-5">
             <div className="flex items-start justify-between gap-3">
@@ -138,14 +139,14 @@ export default function RemindersPage() {
         </div>
 
         {isLoading && !data ? <PanelSkeleton className="m-4 h-64" /> : !data?.people.length ? (
-          <EmptyState icon={BellRing} title="No reminder emails sent yet" description="People who receive a reminder will be listed here with how many they have received." />
+          <EmptyState icon={BellRing} title="No people to show" description="Active Marketing people assigned to a division are listed here, with how many reminder emails each has received." />
         ) : !rows.length ? (
           <EmptyState icon={Search} title="No one matches" description="Try a different name or email." />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[940px] text-sm">
+            <table className="w-full min-w-[1040px] text-sm">
               <thead><tr className="bg-[var(--app-surface-sunk)] text-left text-[11px] font-bold uppercase tracking-wide text-[var(--app-ink-3)]">
-                <th className="px-5 py-3">Person</th><th className="px-3 py-3">Organization</th><th className="px-3 py-3">Division</th><th className="px-3 py-3 text-center">No-enquiry reminders</th><th className="px-3 py-3 text-center">Incomplete-enquiry follow-ups</th><th className="px-3 py-3 text-center">Failed</th><th className="px-5 py-3 text-right">Total sent</th>
+                <th className="px-5 py-3">Person</th><th className="px-3 py-3">Organization</th><th className="px-3 py-3">Division</th><th className="px-3 py-3">Next reminder</th><th className="px-3 py-3 text-center">No-enquiry reminders</th><th className="px-3 py-3 text-center">Incomplete-enquiry follow-ups</th><th className="px-3 py-3 text-center">Failed</th><th className="px-5 py-3 text-right">Total sent</th>
               </tr></thead>
               <tbody>
                 {pageRows.map((p) => (
@@ -161,6 +162,12 @@ export default function RemindersPage() {
                     </td>
                     <td className="px-3 py-3.5 text-[var(--app-ink-2)]">{p.organization ?? "—"}</td>
                     <td className="px-3 py-3.5">{p.divisions.length ? <div className="flex flex-wrap gap-1">{p.divisions.map((d) => <span key={d} className="rounded-full border border-[var(--app-line)] bg-[var(--app-surface-sunk)] px-2 py-0.5 text-[11px] font-semibold text-[var(--app-ink-2)]">{d}</span>)}</div> : <span className="text-[var(--app-ink-3)]">—</span>}</td>
+                    <td className="px-3 py-3.5">
+                      <div className="flex flex-col items-start gap-1">
+                        {p.dueReminder ? <span className="rounded-full border border-[var(--app-act-line)] bg-[var(--app-act-bg)] px-2.5 py-1 text-[11px] font-bold text-[var(--app-act-ink)]">Reminder due</span> : <span className="text-xs text-[var(--app-ink-3)]">Not due</span>}
+                        {p.pendingFollowups ? <span className="rounded-full border border-[var(--app-wait-line)] bg-[var(--app-wait-bg)] px-2.5 py-1 text-[11px] font-bold text-[var(--app-wait-ink)]">{p.pendingFollowups} to follow up</span> : null}
+                      </div>
+                    </td>
                     <td className="px-3 py-3.5 text-center"><Count n={p.inactivity} tone="brand" /></td>
                     <td className="px-3 py-3.5 text-center"><Count n={p.followup} tone="wait" /></td>
                     <td className="px-3 py-3.5 text-center"><span className={cn("tnum inline-flex min-w-9 justify-center rounded-full border px-2.5 py-1 text-xs font-bold", p.failed ? "border-red-200 bg-red-50 text-red-600" : "border-[var(--app-line)] bg-[var(--app-surface-sunk)] text-[var(--app-ink-3)]")}>{p.failed}</span></td>
