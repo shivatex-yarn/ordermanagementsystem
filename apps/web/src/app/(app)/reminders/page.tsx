@@ -6,10 +6,12 @@ import { BellRing, ClipboardCheck, Download, Loader2, MailX, Search, Users } fro
 import { api } from "@/lib/format";
 import { EmptyState, PageHeader, Panel, PanelSkeleton } from "@/components/ui/panel";
 import { cn } from "@/lib/utils";
+import { selectClass } from "@/components/ui/field";
 import { DailyChart, PeopleBars, type Daily } from "./charts";
 
 type Row = { id: number; name: string; email: string; active: boolean; inactivity: number; followup: number; total: number };
-type Data = { daily: Daily[]; people: Row[]; totals: { people: number; inactivity: number; followup: number } };
+type Opt = { id: number; name: string };
+type Data = { daily: Daily[]; divisions: Opt[]; organizations: Opt[]; people: Row[]; totals: { people: number; inactivity: number; followup: number } };
 
 const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
 
@@ -24,7 +26,12 @@ function Count({ n, tone }: { n: number; tone: "brand" | "wait" }) {
 }
 
 export default function RemindersPage() {
-  const { data, isLoading } = useQuery({ queryKey: ["reminders"], queryFn: () => api<Data>("/api/reminders"), staleTime: 10_000 });
+  const [divisionId, setDivisionId] = useState("");
+  const [organizationId, setOrganizationId] = useState("");
+  const filterQs = new URLSearchParams();
+  if (divisionId) filterQs.set("divisionId", divisionId);
+  if (organizationId) filterQs.set("organizationId", organizationId);
+  const { data, isLoading } = useQuery({ queryKey: ["reminders", divisionId, organizationId], queryFn: () => api<Data>(`/api/reminders?${filterQs}`), staleTime: 10_000 });
   const [q, setQ] = useState("");
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState("");
@@ -33,7 +40,7 @@ export default function RemindersPage() {
     setExporting(true);
     setError("");
     try {
-      const res = await fetch("/api/reminders/export");
+      const res = await fetch(`/api/reminders/export?${filterQs}`);
       if (!res.ok) throw new Error();
       const a = document.createElement("a");
       a.href = URL.createObjectURL(await res.blob());
@@ -61,7 +68,7 @@ export default function RemindersPage() {
 
   return (
     <>
-      <PageHeader title="Reminder emails" description="How many reminder emails each person has received. Download the full log for the details.">
+      <PageHeader title="Reminder emails" description="How many reminder emails each person has received. The download follows the division and organization you pick.">
         <div className="flex flex-col items-end gap-1">
           <button onClick={download} disabled={exporting || !t?.people}
             className="inline-flex h-10 items-center gap-2 rounded-xl bg-[var(--app-brand)] px-4 text-sm font-semibold text-white shadow-sm transition-opacity hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-[var(--app-brand)]/30 disabled:cursor-not-allowed disabled:opacity-50">
@@ -107,7 +114,18 @@ export default function RemindersPage() {
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name or email" aria-label="Search people"
               className="h-10 w-full rounded-xl border border-[var(--app-line)] bg-[var(--app-surface-sunk)] pl-9 pr-3 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--app-brand)]/20" />
           </div>
-          {t?.people ? <p className="tnum text-xs font-semibold text-[var(--app-ink-3)]">{rows.length} of {t.people} people</p> : null}
+          <div className="flex flex-wrap items-center gap-2">
+            <select aria-label="Division" value={divisionId} onChange={(e) => setDivisionId(e.target.value)} className={cn(selectClass, "w-44")}>
+              <option value="">All divisions</option>
+              {data?.divisions.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+            </select>
+            <select aria-label="Organization" value={organizationId} onChange={(e) => setOrganizationId(e.target.value)} className={cn(selectClass, "w-48")}>
+              <option value="">All organizations</option>
+              {data?.organizations.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+            </select>
+            {divisionId || organizationId ? <button onClick={() => { setDivisionId(""); setOrganizationId(""); }} className="h-10 rounded-xl px-3 text-xs font-semibold text-[var(--app-ink-3)] hover:bg-[var(--app-surface-sunk)]">Clear</button> : null}
+            {t?.people ? <p className="tnum text-xs font-semibold text-[var(--app-ink-3)]">{rows.length} of {t.people} people</p> : null}
+          </div>
         </div>
 
         {isLoading && !data ? <PanelSkeleton className="m-4 h-64" /> : !data?.people.length ? (
