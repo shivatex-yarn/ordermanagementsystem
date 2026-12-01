@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, BellRing, ClipboardCheck, Download, Loader2, MailX, Search, Users } from "lucide-react";
+import { AlertTriangle, BellRing, ChevronLeft, ChevronRight, ClipboardCheck, Download, Loader2, MailX, Search, Users } from "lucide-react";
 import { api } from "@/lib/format";
 import { EmptyState, PageHeader, Panel, PanelSkeleton } from "@/components/ui/panel";
 import { cn } from "@/lib/utils";
@@ -13,6 +13,7 @@ type Row = { id: number; name: string; email: string; active: boolean; organizat
 type Opt = { id: number; name: string };
 type Data = { daily: Daily[]; divisions: Opt[]; organizations: Opt[]; people: Row[]; totals: { failed: number; people: number; inactivity: number; followup: number } };
 
+const PAGE_SIZE = 10;
 const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
 
 /** A count as a pill: muted when zero so the people who were actually reminded stand out. */
@@ -33,6 +34,7 @@ export default function RemindersPage() {
   if (organizationId) filterQs.set("organizationId", organizationId);
   const { data, isLoading } = useQuery({ queryKey: ["reminders", divisionId, organizationId], queryFn: () => api<Data>(`/api/reminders?${filterQs}`), staleTime: 10_000 });
   const [q, setQ] = useState("");
+  const [page, setPage] = useState(1);
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState("");
 
@@ -59,6 +61,12 @@ export default function RemindersPage() {
     const s = q.trim().toLowerCase();
     return (data?.people ?? []).filter((p) => !s || p.name.toLowerCase().includes(s) || p.email.toLowerCase().includes(s));
   }, [data, q]);
+
+  const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  const current = Math.min(page, pages);
+  const pageRows = rows.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
+  const first = rows.length ? (current - 1) * PAGE_SIZE + 1 : 0;
+  const last = Math.min(rows.length, current * PAGE_SIZE);
 
   const cards = [
     { label: "People reminded", n: t?.people, icon: Users, hint: "Received at least one reminder email", chip: "bg-[var(--app-brand-tint)] text-[var(--app-brand)]" },
@@ -112,19 +120,19 @@ export default function RemindersPage() {
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--app-line-soft)] p-4">
           <div className="relative min-w-[14rem] flex-1 sm:max-w-sm">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--app-ink-3)]" aria-hidden />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name or email" aria-label="Search people"
+            <input value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} placeholder="Search by name or email" aria-label="Search people"
               className="h-10 w-full rounded-xl border border-[var(--app-line)] bg-[var(--app-surface-sunk)] pl-9 pr-3 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--app-brand)]/20" />
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <select aria-label="Division" value={divisionId} onChange={(e) => setDivisionId(e.target.value)} className={cn(selectClass, "w-44")}>
+            <select aria-label="Division" value={divisionId} onChange={(e) => { setDivisionId(e.target.value); setPage(1); }} className={cn(selectClass, "w-44")}>
               <option value="">All divisions</option>
               {data?.divisions.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
             </select>
-            <select aria-label="Organization" value={organizationId} onChange={(e) => setOrganizationId(e.target.value)} className={cn(selectClass, "w-48")}>
+            <select aria-label="Organization" value={organizationId} onChange={(e) => { setOrganizationId(e.target.value); setPage(1); }} className={cn(selectClass, "w-48")}>
               <option value="">All organizations</option>
               {data?.organizations.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
             </select>
-            {divisionId || organizationId ? <button onClick={() => { setDivisionId(""); setOrganizationId(""); }} className="h-10 rounded-xl px-3 text-xs font-semibold text-[var(--app-ink-3)] hover:bg-[var(--app-surface-sunk)]">Clear</button> : null}
+            {divisionId || organizationId ? <button onClick={() => { setDivisionId(""); setOrganizationId(""); setPage(1); }} className="h-10 rounded-xl px-3 text-xs font-semibold text-[var(--app-ink-3)] hover:bg-[var(--app-surface-sunk)]">Clear</button> : null}
             {t?.people ? <p className="tnum text-xs font-semibold text-[var(--app-ink-3)]">{rows.length} of {t.people} people</p> : null}
           </div>
         </div>
@@ -140,7 +148,7 @@ export default function RemindersPage() {
                 <th className="px-5 py-3">Person</th><th className="px-3 py-3">Organization</th><th className="px-3 py-3">Division</th><th className="px-3 py-3 text-center">No-enquiry reminders</th><th className="px-3 py-3 text-center">Incomplete-enquiry follow-ups</th><th className="px-3 py-3 text-center">Failed</th><th className="px-5 py-3 text-right">Total sent</th>
               </tr></thead>
               <tbody>
-                {rows.map((p) => (
+                {pageRows.map((p) => (
                   <tr key={p.id} className="border-t border-[var(--app-line-soft)] transition-colors hover:bg-[var(--app-surface-sunk)]">
                     <td className="px-5 py-3.5">
                       <div className="flex items-center gap-3">
@@ -163,6 +171,18 @@ export default function RemindersPage() {
             </table>
           </div>
         )}
+        {rows.length > 0 ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--app-line-soft)] px-5 py-3 text-sm">
+            <p className="tnum text-[var(--app-ink-3)]">Showing {first}–{last} of {rows.length}</p>
+            {pages > 1 ? (
+              <div className="flex items-center gap-1">
+                <button onClick={() => setPage(current - 1)} disabled={current <= 1} aria-label="Previous page" className="rounded-lg border border-[var(--app-line)] p-2 hover:bg-[var(--app-surface-sunk)] disabled:opacity-40"><ChevronLeft className="h-4 w-4" /></button>
+                <span className="tnum px-3 text-xs font-semibold text-[var(--app-ink-2)]">Page {current} of {pages}</span>
+                <button onClick={() => setPage(current + 1)} disabled={current >= pages} aria-label="Next page" className="rounded-lg border border-[var(--app-line)] p-2 hover:bg-[var(--app-surface-sunk)] disabled:opacity-40"><ChevronRight className="h-4 w-4" /></button>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
       </Panel>
     </>
   );
