@@ -17,6 +17,10 @@ export async function GET() {
   const logs = await prisma.auditLog.findMany({ where: { action: { in: Object.keys(TYPE) }, entityId: { not: null } }, orderBy: { createdAt: "desc" } });
   const users = await prisma.user.findMany({ where: { id: { in: [...new Set(logs.map((l) => l.entityId as number))] } }, select: { id: true, name: true, email: true, employeeCode: true } });
   const byId = new Map(users.map((u) => [u.id, u]));
+  // Each person's most recent sign-in, so the log shows whether they are actually using the system.
+  const sessions = await prisma.userLoginSession.findMany({ where: { userId: { in: users.map((u) => u.id) } }, orderBy: { loggedInAt: "desc" }, select: { userId: true, loggedInAt: true, ipAddress: true, userAgent: true } });
+  const lastLogin = new Map<number, (typeof sessions)[number]>();
+  for (const x of sessions) if (!lastLogin.has(x.userId)) lastLogin.set(x.userId, x);
   const fmt = (d: Date) => d.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "medium" });
 
   const wb = new ExcelJS.Workbook();
@@ -25,10 +29,13 @@ export async function GET() {
     { header: "Sent (IST)", key: "when", width: 24 }, { header: "Employee code", key: "code", width: 14 },
     { header: "Person", key: "name", width: 26 }, { header: "Email", key: "email", width: 32 },
     { header: "Reminder", key: "type", width: 38 }, { header: "Detail", key: "detail", width: 60 },
+    { header: "Last sign-in (IST)", key: "login", width: 24 }, { header: "Last sign-in IP", key: "ip", width: 18 }, { header: "Last sign-in device", key: "device", width: 50 },
   ];
   for (const l of logs) {
     const u = byId.get(l.entityId as number);
-    ws.addRow({ when: fmt(l.createdAt), code: u?.employeeCode ?? "", name: u?.name ?? l.entityLabel ?? "", email: u?.email ?? "", type: TYPE[l.action], detail: l.detail ?? "" });
+    const ll = lastLogin.get(l.entityId as number);
+    ws.addRow({ when: fmt(l.createdAt), code: u?.employeeCode ?? "", name: u?.name ?? l.entityLabel ?? "", email: u?.email ?? "", type: TYPE[l.action], detail: l.detail ?? "",
+      login: ll ? fmt(ll.loggedInAt) : "Never signed in", ip: ll?.ipAddress ?? "", device: ll?.userAgent ?? "" });
   }
   ws.getRow(1).font = { bold: true };
   ws.views = [{ state: "frozen", ySplit: 1 }];
