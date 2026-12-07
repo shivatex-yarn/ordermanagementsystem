@@ -7,7 +7,7 @@ import { runIncompleteEnquiryFollowups } from "@/lib/incomplete-followup";
 import { runOncePerDay } from "@/lib/daily-claim";
 
 /** A Marketing person with no new enquiry for this many days gets a reminder email. */
-export const REMINDER_AFTER_DAYS = 25;
+export const REMINDER_AFTER_DAYS = 10;
 const DAY = 864e5;
 const LOGIN_URL = "https://enquiry.shivatex.in/login";
 const HELP_NAME = "Mr. Praveen Kumar";
@@ -123,7 +123,7 @@ async function loadGuide(): Promise<Array<{ filename: string; content: Buffer }>
   catch (e) { console.error("[inactivity-reminder] guide PDF missing, sending without it:", e); return undefined; }
 }
 
-/** Active Marketing people with no enquiry for 25+ days who have not yet been reminded for this stretch of inactivity. */
+/** Active Marketing people with no enquiry for 10+ days who have not yet been reminded for this stretch of inactivity. */
 async function findDueReminders(now: Date): Promise<{ result: ReminderResult; due: DueRow[] }> {
   const result: ReminderResult = { checked: 0, inactive: 0, sent: 0, skippedRecent: 0, failed: 0 };
   const people = await prisma.user.findMany({
@@ -155,7 +155,7 @@ async function findDueReminders(now: Date): Promise<{ result: ReminderResult; du
   return { result, due };
 }
 
-/** Ids of the people who would get the 25-day reminder on the next run (used by the Reminder emails page). */
+/** Ids of the people who would get the 10-day reminder on the next run (used by the Reminder emails page). */
 export async function dueReminderIds(now = new Date()): Promise<Set<number>> {
   return new Set((await findDueReminders(now)).due.map((d) => d.id));
 }
@@ -175,7 +175,7 @@ export async function emailReminderListToAdmins(now = new Date()): Promise<{ due
   return { due: due.length, admins: admins.length };
 }
 
-/** 10:40 AM IST: emails each active Marketing person with no enquiry for 25+ days (once per stretch of inactivity, never repeated). */
+/** 10:40 AM IST: emails each active Marketing person with no enquiry for 10+ days (once per stretch of inactivity, never repeated). */
 export async function runInactivityReminders(now = new Date()): Promise<ReminderResult> {
   const { result, due } = await findDueReminders(now);
   if (!due.length) return result;
