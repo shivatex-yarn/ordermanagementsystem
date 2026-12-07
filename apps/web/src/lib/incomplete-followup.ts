@@ -3,7 +3,7 @@ import { sendEmail, sendEmailsThrottled } from "@/lib/email";
 import { APP_NAME, COMPANY_NAME } from "@/lib/branding";
 
 /** An enquiry still missing its price (or, for a sample, its sample details) this many days after it was entered gets a follow-up. */
-export const FOLLOWUP_AFTER_DAYS = 30;
+export const FOLLOWUP_AFTER_DAYS = 14;
 const DAY = 864e5;
 const LOGIN_URL = "https://enquiry.shivatex.in/login";
 const LOGO_URL = "https://enquiry.shivatex.in/company-logo.png";
@@ -61,7 +61,7 @@ export function renderIncompleteFollowupEmail(name: string, rows: PendingEnquiry
 
 type Pending = Map<number, { userId: number; name: string; email: string; rows: PendingEnquiry[] }>;
 
-/** Open enquiries (not yet followed up) with no price / no sample details after 30 days, grouped by the person who entered them. */
+/** Open enquiries (not yet followed up) with no price / no sample details after 14 days, grouped by the person who entered them. */
 export async function loadPendingFollowups(now = new Date()): Promise<Pending> {
   const byPerson: Pending = new Map();
   const cutoff = new Date(now.getTime() - FOLLOWUP_AFTER_DAYS * DAY);
@@ -109,7 +109,7 @@ export async function loadPendingFollowups(now = new Date()): Promise<Pending> {
 
 export type FollowupResult = { people: number; enquiries: number; sent: number; failed: number };
 
-/** One digest per person for open enquiries with no price / no sample details after 30 days. Each enquiry is followed up once, never repeated. */
+/** One digest per person for open enquiries with no price / no sample details after 14 days. Each enquiry is followed up once, never repeated. */
 export async function runIncompleteEnquiryFollowups(now = new Date()): Promise<FollowupResult> {
   const result: FollowupResult = { people: 0, enquiries: 0, sent: 0, failed: 0 };
   const byPerson = await loadPendingFollowups(now);

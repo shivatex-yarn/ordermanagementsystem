@@ -71,8 +71,8 @@ export default function RemindersPage() {
   const cards = [
     { label: "Due for reminder", n: t?.due, icon: BellRing, hint: "Will get the no-enquiry reminder at the next 10:40 AM run", chip: t?.due ? "bg-[var(--app-act-bg)] text-[var(--app-act-ink)]" : "bg-[var(--app-surface-sunk)] text-[var(--app-ink-3)]" },
     { label: "People reminded", n: t?.people, icon: Users, hint: "Received at least one reminder email", chip: "bg-[var(--app-brand-tint)] text-[var(--app-brand)]" },
-    { label: "No-enquiry reminders", n: t?.inactivity, icon: MailX, hint: "Sent when a person has created no new enquiry for 25+ days", chip: "bg-[var(--app-act-bg)] text-[var(--app-act-ink)]" },
-    { label: "Incomplete-enquiry follow-ups", n: t?.followup, icon: ClipboardCheck, hint: "Sent when an enquiry still has no price or sample details after 30 days", chip: "bg-[var(--app-wait-bg)] text-[var(--app-wait-ink)]" },
+    { label: "No-enquiry reminders", n: t?.inactivity, icon: MailX, hint: "Sent when a person has created no new enquiry for 10+ days", chip: "bg-[var(--app-act-bg)] text-[var(--app-act-ink)]" },
+    { label: "Incomplete-enquiry follow-ups", n: t?.followup, icon: ClipboardCheck, hint: "Sent when an enquiry still has no price or sample details after 14 days", chip: "bg-[var(--app-wait-bg)] text-[var(--app-wait-ink)]" },
     { label: "Failed sends", n: t?.failed, icon: AlertTriangle, hint: "Emails that could not be delivered; they are tried again on the next day's run", chip: t?.failed ? "bg-red-50 text-red-600" : "bg-[var(--app-surface-sunk)] text-[var(--app-ink-3)]" },
   ];
 
