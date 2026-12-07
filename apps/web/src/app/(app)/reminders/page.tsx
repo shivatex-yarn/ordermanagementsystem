@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, BellRing, ChevronLeft, ChevronRight, ClipboardCheck, Download, Loader2, MailX, Search, Users } from "lucide-react";
+import { AlertTriangle, BellRing, Info, ChevronLeft, ChevronRight, ClipboardCheck, Download, Loader2, MailX, Search, Users } from "lucide-react";
 import { api } from "@/lib/format";
 import { EmptyState, PageHeader, Panel, PanelSkeleton } from "@/components/ui/panel";
 import { cn } from "@/lib/utils";
@@ -69,7 +69,7 @@ export default function RemindersPage() {
   const last = Math.min(rows.length, current * PAGE_SIZE);
 
   const cards = [
-    { label: "Due for reminder", n: t?.due, icon: BellRing, hint: "Will get the no-enquiry reminder at the next 10:40 AM run", chip: t?.due ? "bg-[var(--app-act-bg)] text-[var(--app-act-ink)]" : "bg-[var(--app-surface-sunk)] text-[var(--app-ink-3)]" },
+    { label: "Due for reminder", n: t?.due, icon: BellRing, hint: "No enquiry for 10+ days and not yet reminded. They get the reminder at the next 10:40 AM run", chip: t?.due ? "bg-[var(--app-act-bg)] text-[var(--app-act-ink)]" : "bg-[var(--app-surface-sunk)] text-[var(--app-ink-3)]" },
     { label: "People reminded", n: t?.people, icon: Users, hint: "Received at least one reminder email", chip: "bg-[var(--app-brand-tint)] text-[var(--app-brand)]" },
     { label: "No-enquiry reminders", n: t?.inactivity, icon: MailX, hint: "Sent when a person has created no new enquiry for 10+ days", chip: "bg-[var(--app-act-bg)] text-[var(--app-act-ink)]" },
     { label: "Incomplete-enquiry follow-ups", n: t?.followup, icon: ClipboardCheck, hint: "Sent when an enquiry still has no price or sample details after 14 days", chip: "bg-[var(--app-wait-bg)] text-[var(--app-wait-ink)]" },
@@ -103,6 +103,27 @@ export default function RemindersPage() {
           </Panel>
         ))}
       </div>
+
+      <Panel className="mb-5 p-5">
+        <div className="mb-3 flex items-center gap-2">
+          <span className="grid h-8 w-8 place-items-center rounded-lg bg-[var(--app-brand-tint)] text-[var(--app-brand)]"><Info className="h-4 w-4" aria-hidden /></span>
+          <h2 className="text-sm font-bold text-[var(--app-ink)]">How these reminders work</h2>
+        </div>
+        <div className="grid gap-4 text-sm leading-relaxed text-[var(--app-ink-2)] md:grid-cols-3">
+          <div>
+            <p className="mb-1 font-bold text-[var(--app-ink)]">Due for reminder</p>
+            <p>A Marketing person is <b>due</b> when both are true: they have created <b>no new enquiry for more than 10 days</b> (counted from the day their account was created if they have never created one), and they have <b>not already been reminded</b> for this stretch of inactivity. Everyone marked <i>Reminder due</i> gets the &ldquo;Action Required&rdquo; email at the next 10:40 AM run. After that they show as <i>Not due</i> until they create a new enquiry and go quiet again.</p>
+          </div>
+          <div>
+            <p className="mb-1 font-bold text-[var(--app-ink)]">No-enquiry reminder</p>
+            <p>Sent to the person themselves, once per stretch of inactivity, with the Enquiries Page Guide attached. You, as Super Admin, get the list of recipients and a sample at 10:30 AM, ten minutes before it goes out.</p>
+          </div>
+          <div>
+            <p className="mb-1 font-bold text-[var(--app-ink)]">Incomplete-enquiry follow-up</p>
+            <p>Sent at 10:15 AM to the person who entered an enquiry that is still open <b>14 days</b> later with <b>no price</b>, or, for a sample, <b>no sample details</b>. It is one email per person listing all their incomplete enquiries, and each enquiry is followed up only once. &ldquo;N to follow up&rdquo; in the list counts these.</p>
+          </div>
+        </div>
+      </Panel>
 
       {t?.people ? (
         <div className="mb-5 grid gap-3 lg:grid-cols-5">
