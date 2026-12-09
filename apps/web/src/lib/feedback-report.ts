@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { parseCantProceed } from "@/lib/cant-proceed";
 
@@ -18,9 +19,9 @@ export const RESPONSE_LABEL: Record<FeedbackResponse, string> = {
 };
 
 /** Every client feedback entry recorded between two moments, newest first, with the remarks and who recorded them. */
-export async function loadFeedback(from: Date, to: Date): Promise<FeedbackItem[]> {
+export async function loadFeedback(from: Date, to: Date, orderWhere?: Prisma.OrderWhereInput): Promise<FeedbackItem[]> {
   const events = await prisma.enquiryTimelineEvent.findMany({
-    where: { type: { in: ["CLIENT_FEEDBACK", "ENQUIRY_CLOSED"] }, createdAt: { gte: from, lte: to } },
+    where: { type: { in: ["CLIENT_FEEDBACK", "ENQUIRY_CLOSED"] }, createdAt: { gte: from, lte: to }, ...(orderWhere ? { order: orderWhere } : {}) },
     orderBy: { createdAt: "desc" },
     take: 500,
     select: {

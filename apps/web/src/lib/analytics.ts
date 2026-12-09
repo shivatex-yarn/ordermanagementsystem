@@ -11,6 +11,7 @@ export type Analytics = {
   responseSplit: { key: string; label: string; value: number }[];
   divisionBars: { name: string; PLACED: number; PRICED: number; CLOSED: number }[];
   sampleSplit: { sample: number; full: number };
+  tiles: { placed: number; priced: number; cantProceed: number; closed: number; samples: number; justEnquiries: number };
   kpis: { total180: number; avgHoursToPrice: number | null; acceptRate: number | null; sampleShare: number | null; loggedThisMonth: number };
   calendar: Record<string, CalendarEvent[]>;
   funnel: { label: string; value: number }[];
@@ -38,7 +39,7 @@ export async function computeAnalytics(scope: Prisma.OrderWhereInput, opts: Anal
     take: 3000,
     select: {
       id: true, orderNumber: true, status: true, enquiryDate: true, createdAt: true, customerName: true, companyName: true,
-      isSample: true, sampleSentAt: true, pricedAt: true, closedAt: true, clientResponse: true, clientFeedbackAt: true,
+      isSample: true, justEnquiry: true, sampleSentAt: true, pricedAt: true, closedAt: true, clientResponse: true, clientFeedbackAt: true,
       division: { select: { name: true } },
       createdBy: { select: { name: true } },
       pricedBy: { select: { name: true } },
@@ -62,6 +63,7 @@ export async function computeAnalytics(scope: Prisma.OrderWhereInput, opts: Anal
     if (!d) return;
     (calendar[dayKey(d)] ??= []).push(ev);
   };
+  const tiles = { placed: 0, priced: 0, cantProceed: 0, closed: 0, samples: 0, justEnquiries: 0 };
   let sample = 0, priced = 0, priceMs = 0, loggedThisMonth = 0;
   const monthKey = dayKey(new Date()).slice(0, 7);
 
@@ -70,6 +72,9 @@ export async function computeAnalytics(scope: Prisma.OrderWhereInput, opts: Anal
     // Show "accepted, can't proceed" as its own slice instead of hiding it inside Closed.
     const sk = r.status === "CLOSED" && r.clientResponse === "CANT_PROCEED" ? "CANT_PROCEED" : r.status;
     statusCount[sk] = (statusCount[sk] ?? 0) + 1;
+    if (sk === "PLACED") tiles.placed++; else if (sk === "PRICED") tiles.priced++; else if (sk === "CANT_PROCEED") tiles.cantProceed++; else if (sk === "CLOSED") tiles.closed++;
+    if (r.isSample) tiles.samples++;
+    if (r.justEnquiry) tiles.justEnquiries++;
     if (r.clientResponse) respCount[r.clientResponse] = (respCount[r.clientResponse] ?? 0) + 1;
     if (r.isSample) sample++;
     if (r.pricedAt) { priced++; priceMs += r.pricedAt.getTime() - r.createdAt.getTime(); }
@@ -129,6 +134,7 @@ export async function computeAnalytics(scope: Prisma.OrderWhereInput, opts: Anal
     responseSplit: Object.entries(respCount).map(([key, value]) => ({ key, label: rlabel[key] ?? key, value })),
     divisionBars: [...perDiv.entries()].map(([name, v]) => ({ name, ...v })).sort((a, b) => b.PLACED + b.PRICED + b.CLOSED - (a.PLACED + a.PRICED + a.CLOSED)),
     sampleSplit: { sample, full: rows.length - sample },
+    tiles,
     kpis: {
       total180: rows.length,
       avgHoursToPrice: priced ? Math.round((priceMs / priced / 36e5) * 10) / 10 : null,

@@ -12,11 +12,11 @@ type Row = { id: number; orderNumber: string; status: string; enquiryDate: strin
 type Data = { orders: Row[]; total: number; page: number; pageSize: number };
 
 /** Newest enquiries, 5 per page, within whatever the person is allowed to see. */
-export function LatestEnquiries({ division, dateFrom, dateTo }: { division?: string; dateFrom?: string; dateTo?: string }) {
+export function LatestEnquiries({ division, dateFrom, dateTo, organization }: { division?: string; dateFrom?: string; dateTo?: string; organization?: string }) {
   const [page, setPage] = useState(1);
   const { data } = useQuery({
-    queryKey: ["orders", "latest", page, division ?? "", dateFrom ?? "", dateTo ?? ""],
-    queryFn: () => api<Data>(`/api/orders?pageSize=5&page=${page}${division ? `&divisionId=${division}` : ""}${dateFrom ? `&from=${dateFrom}` : ""}${dateTo ? `&to=${dateTo}` : ""}`),
+    queryKey: ["orders", "latest", page, division ?? "", organization ?? "", dateFrom ?? "", dateTo ?? ""],
+    queryFn: () => api<Data>(`/api/orders?pageSize=5&page=${page}${division ? `&divisionId=${division}` : ""}${organization ? `&organizationId=${organization}` : ""}${dateFrom ? `&from=${dateFrom}` : ""}${dateTo ? `&to=${dateTo}` : ""}`),
     placeholderData: keepPreviousData,
     staleTime: 15_000,
   });

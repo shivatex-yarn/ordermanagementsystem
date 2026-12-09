@@ -113,7 +113,7 @@ function List() {
 
   return (
     <>
-      <PageHeader title="Enquiries" description={total ? `${total} enquiries across ${role === "MARKETING" || role === "SALES" ? "your divisions" : "all divisions"}.` : "Every client enquiry, from first call to feedback."}>
+      <PageHeader title="Enquiries" description={total ? `${total} enquiries across ${role === "MARKETING" || role === "SALES" ? "your divisions" : "all divisions"}.${viewer ? " Read-only." : ""}` : "Every client enquiry, from first call to feedback."}>
         {user ? <ExportMenu query={exportQuery} generatedBy={user.name} filters={[
           ...(status ? [`Status: ${TABS.find((t) => t.key === status)?.label}`] : []),
           ...(division ? [`Division: ${divisions.find((d) => String(d.id) === division)?.name ?? division}`] : []),

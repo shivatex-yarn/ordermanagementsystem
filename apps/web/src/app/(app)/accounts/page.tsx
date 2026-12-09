@@ -8,6 +8,7 @@ import { AlertTriangle, CheckCircle2, FileWarning, Hourglass, XCircle } from "lu
 import { useAuth } from "@/hooks/use-auth";
 import { api, fmtDate, fmtMoney } from "@/lib/format";
 import { EmptyState, PageHeader, Panel, PanelHeader, PanelSkeleton } from "@/components/ui/panel";
+import { LatestEnquiries } from "@/components/dashboard/latest-enquiries";
 import { FilterBar } from "@/components/dashboard/insights";
 import { Donut } from "@/components/dashboard/charts";
 import { cn } from "@/lib/utils";
@@ -29,42 +30,24 @@ const C = { brand: "#4f46e5", done: "#1baf7a", act: "#eda100", late: "#e24b4a", 
 const TERM_COLORS = ["#4f46e5", "#378add", "#1baf7a", "#eda100", "#e87ba4", "#98a2b3"];
 const tip = { borderRadius: 12, border: "1px solid #e6e8ec", fontSize: 12, boxShadow: "none" } as const;
 
-function Ring({ pct }: { pct: number | null }) {
-  const r = 38, c = 2 * Math.PI * r, v = pct ?? 0;
-  return (
-    <div className="relative h-28 w-28 shrink-0" role="img" aria-label={pct === null ? "No decided quotes yet" : `${pct}% of decided quotes accepted`}>
-      <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90">
-        <circle cx="50" cy="50" r={r} fill="none" stroke="rgba(255,255,255,0.14)" strokeWidth="9" />
-        <circle cx="50" cy="50" r={r} fill="none" stroke="#7ee0b8" strokeWidth="9" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c - (c * v) / 100} />
-      </svg>
-      <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className="tnum text-2xl font-extrabold text-white">{pct === null ? "—" : `${pct}%`}</span>
-        <span className="text-[10px] font-semibold uppercase tracking-wide text-indigo-200">accepted</span>
-      </div>
-    </div>
-  );
-}
-
-function Hero({ k }: { k: Data["kpis"] }) {
-  const stats = [
+function StatStrip({ k }: { k: Data["kpis"] }) {
+  const items = [
     { label: "Quotes issued", value: String(k.quotes) },
     { label: "Deals accepted", value: String(k.accepted) },
+    { label: "Client acceptance", value: k.acceptRate === null ? "—" : `${k.acceptRate}%` },
     { label: "Avg days to close", value: k.avgDaysToClose === null ? "—" : String(k.avgDaysToClose) },
   ];
   return (
-    <section className="overflow-hidden rounded-2xl bg-[var(--app-nav)] p-6 text-white sm:p-7">
-      <div className="flex flex-wrap items-center gap-x-10 gap-y-6">
-        <Ring pct={k.acceptRate} />
-        <dl className="grid flex-1 grid-cols-3 gap-6">
-          {stats.map((s) => (
-            <div key={s.label}>
-              <dt className="text-xs font-semibold text-indigo-200">{s.label}</dt>
-              <dd className="tnum mt-1 text-4xl font-extrabold tracking-tight">{s.value}</dd>
-            </div>
-          ))}
-        </dl>
-      </div>
-    </section>
+    <Panel>
+      <dl className="grid grid-cols-2 divide-x divide-y divide-[var(--app-line-soft)] sm:grid-cols-4 sm:divide-y-0">
+        {items.map((i) => (
+          <div key={i.label} className="px-5 py-4">
+            <dt className="text-xs font-semibold text-[var(--app-ink-3)]">{i.label}</dt>
+            <dd className="tnum mt-1 text-2xl font-extrabold tracking-tight text-[var(--app-ink)]">{i.value}</dd>
+          </div>
+        ))}
+      </dl>
+    </Panel>
   );
 }
 
@@ -101,6 +84,7 @@ export default function AccountsPage() {
   return (
     <>
       <PageHeader title="Accounts" description="Quotes, deals, rates and payment terms across every division. Read-only.">
+        <Link href="/orders" className="inline-flex items-center gap-2 rounded-xl border border-[var(--app-line)] bg-[var(--app-surface)] px-4 py-2.5 text-sm font-semibold text-[var(--app-brand)] hover:bg-[var(--app-brand-tint)]">View all enquiries (read-only)</Link>
         {user ? <ExportMenu generatedBy={user.name} query={rangeQuery(days, from, to, division, organization)} filters={[
           from || to ? `${from || "start"} to ${to || "today"}` : `Last ${days} days`,
           ...(organization ? [`Organization: ${og?.organizations.find((o) => String(o.id) === organization)?.name ?? organization}`] : []),
@@ -121,14 +105,16 @@ export default function AccountsPage() {
         </div>
       ) : null}
 
-      <Hero k={k} />
-
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Tile label="Awaiting client decision" value={k.awaiting} icon={Hourglass} tone="bg-[var(--app-wait-bg)] text-[var(--app-wait-ink)]" note="Priced, not yet accepted or declined" />
         <Tile label="Deals accepted" value={k.accepted} icon={CheckCircle2} tone="bg-[var(--app-done-bg)] text-[var(--app-done-ink)]" />
         <Tile label="Declined" value={k.declined} icon={XCircle} tone="bg-[var(--app-late-bg)] text-[var(--app-late-ink)]" />
         <Tile label="GST details missing" value={k.gstMissing} icon={FileWarning} tone="bg-[var(--app-act-bg)] text-[var(--app-act-ink)]" note="Open enquiries" />
       </div>
+
+      <StatStrip k={k} />
+
+      <LatestEnquiries division={division} dateFrom={from} dateTo={to} organization={organization} />
 
       <div className="grid gap-6 lg:grid-cols-3">
         <Panel className="lg:col-span-2">
