@@ -32,8 +32,10 @@ export function statusLabel(status: string): string {
   return STATUS[status]?.label ?? status;
 }
 
-export function StatusPill({ status, className, size = "md" }: { status: string; className?: string; size?: "sm" | "md" }) {
-  const spec = STATUS[status] ?? STATUS.PLACED;
+export function StatusPill({ status, className, size = "md", justEnquiry }: { status: string; className?: string; size?: "sm" | "md"; justEnquiry?: boolean }) {
+  const base = STATUS[status] ?? STATUS.PLACED;
+  // An enquiry-only request has no pricing step, so it is not "waiting for pricing".
+  const spec = justEnquiry && status === "PLACED" ? { ...base, label: "Waiting for client", classes: STATUS.PRICED.classes, icon: Hourglass } : base;
   const Icon = spec.icon;
   return (
     <span

@@ -183,9 +183,9 @@ function List() {
               <article key={o.id} className="group flex flex-col rounded-2xl border border-[var(--app-line)] bg-[var(--app-surface)] p-5 transition-all hover:-translate-y-0.5 hover:border-[var(--app-brand-line)]">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0"><p className="text-xs font-bold tracking-wide text-[var(--app-brand)]">{o.orderNumber}{o.isSample ? <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-[var(--app-brand-tint)] px-2 py-0.5 text-[10px]"><FlaskConical className="h-3 w-3" aria-hidden />Sample</span> : null}{o.justEnquiry ? <span className="ml-2 inline-flex items-center rounded-full bg-[var(--app-surface-sunk)] px-2 py-0.5 text-[10px] font-bold text-[var(--app-ink-3)]">Enquiry only</span> : null}</p><h3 className="mt-1 truncate text-base font-extrabold text-[var(--app-ink)]">{o.companyName || o.customerName}</h3><p className="text-xs text-[var(--app-ink-3)]">{o.division.name} · {fmtDate(o.enquiryDate)}</p></div>
-                  <StatusPill status={o.status} size="sm" />
+                  <StatusPill status={o.status} size="sm" justEnquiry={o.justEnquiry} />
                 </div>
-                <div className="my-5"><EnquiryStepper size="sm" isSample={o.isSample} priced={!!o.pricePerUnit} sampleSent={!!o.sampleSentAt} replied={!!o.clientResponse} closed={o.status === "CLOSED"} cancelled={o.status === "CANCELLED"} /></div>
+                <div className="my-5"><EnquiryStepper size="sm" noPricing={o.justEnquiry && !o.pricePerUnit} isSample={o.isSample} priced={!!o.pricePerUnit} sampleSent={!!o.sampleSentAt} replied={!!o.clientResponse} closed={o.status === "CLOSED"} cancelled={o.status === "CANCELLED"} /></div>
                 <div className="mt-auto flex items-end justify-between gap-3 border-t border-[var(--app-line-soft)] pt-4">
                   <div><p className="text-[10px] font-bold uppercase tracking-wider text-[var(--app-ink-3)]">Quoted rate</p><p className="tnum text-lg font-extrabold text-[var(--app-ink)]">{o.pricePerUnit ? <>{fmtMoney(o.pricePerUnit)}<span className="ml-1 text-xs font-semibold text-[var(--app-ink-3)]">/ {o.priceUnit}</span></> : <span className="text-sm font-semibold text-[var(--app-ink-3)]">Not priced</span>}</p></div>
                   <Link href={`/orders/${o.id}`} className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--app-ink)] px-3.5 py-2 text-xs font-semibold text-white hover:bg-black"><Eye className="h-3.5 w-3.5" />View details</Link>
@@ -213,7 +213,7 @@ function List() {
                     <td className="px-3 py-3.5 text-[var(--app-ink-2)]">{o.division.name}</td>
                     <td className="tnum px-3 py-3.5 text-[var(--app-ink-2)]">{fmtDate(o.enquiryDate)}</td>
                     <td className="tnum px-3 py-3.5 text-[var(--app-ink-2)]">{o.pricePerUnit ? `${fmtMoney(o.pricePerUnit)} / ${o.priceUnit}` : <span className="text-[var(--app-ink-3)]">Not priced</span>}</td>
-                    <td className="px-3 py-3.5"><StatusPill status={o.status} size="sm" /></td>
+                    <td className="px-3 py-3.5"><StatusPill status={o.status} size="sm" justEnquiry={o.justEnquiry} /></td>
                     {viewer ? <td className="px-5 py-3.5 text-right"><Link href={`/orders/${o.id}`} className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--app-line)] px-3 py-1.5 text-xs font-semibold text-[var(--app-brand)] hover:bg-[var(--app-brand-tint)]"><Eye className="h-3.5 w-3.5" />View details</Link></td> : null}
                   </tr>
                 ))}

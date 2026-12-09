@@ -2,12 +2,12 @@ import { Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /** Logged → Priced → (Sample) → Client replied → Closed, with finished steps filled in. */
-export function EnquiryStepper({ isSample, priced, sampleSent, replied, closed, cancelled, size = "md" }: {
-  isSample: boolean; priced: boolean; sampleSent: boolean; replied: boolean; closed: boolean; cancelled?: boolean; size?: "sm" | "md";
+export function EnquiryStepper({ isSample, priced, sampleSent, replied, closed, cancelled, size = "md", noPricing }: {
+  isSample: boolean; priced: boolean; sampleSent: boolean; replied: boolean; closed: boolean; cancelled?: boolean; size?: "sm" | "md"; noPricing?: boolean;
 }) {
   const steps = [
     { label: "Logged", done: true },
-    { label: "Priced", done: priced },
+    ...(noPricing ? [] : [{ label: "Priced", done: priced }]),
     ...(isSample ? [{ label: "Sample", done: sampleSent }] : []),
     { label: "Client replied", done: replied },
     { label: "Closed", done: closed },

@@ -307,6 +307,9 @@ export default function EnquiryPage({ params }: { params: Promise<{ id: string }
   let next: React.ReactNode = null;
   if (o.status === "CANCELLED") next = <NextStep tone="info" eyebrow="Cancelled" title="This enquiry was cancelled" description={o.cancellationReason ?? undefined} />;
   else if (o.status === "CLOSED") next = <NextStep tone="done" eyebrow="Closed" title={`Client ${o.clientResponse === "ACCEPTED" ? "accepted" : "declined"}`} description={sales ? "Nothing more to do. You can still correct pricing, remarks or feedback below." : "Nothing more to do on this enquiry."} />;
+  else if (o.status === "PLACED" && o.justEnquiry) next = sales
+    ? <NextStep tone="wait" eyebrow="Waiting for the client" title="Record the client's feedback when you hear back" description="This is an enquiry only, so there is no pricing step. Accepting or declining closes it." />
+    : <NextStep tone="wait" eyebrow="Waiting" title="Waiting on the client" description="Feedback will appear here." />;
   else if (o.status === "PLACED") next = sales
     ? <NextStep title="Add your pricing" description="Fill in the price below, then quote the client." actionLabel="Go to pricing" onAction={() => document.getElementById("pricing")?.scrollIntoView({ behavior: "smooth" })} />
     : <NextStep tone="wait" eyebrow="Waiting" title="Pricing is yet to be added" description="You'll see the price here as soon as it's added." />;
@@ -317,18 +320,18 @@ export default function EnquiryPage({ params }: { params: Promise<{ id: string }
   return (
     <>
       <Link href="/orders" className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--app-ink-3)] hover:text-[var(--app-ink)]"><ArrowLeft className="h-4 w-4" /> Enquiries</Link>
-      <PageHeader title={<span className="flex flex-wrap items-center gap-3">{o.orderNumber}<StatusPill status={o.status} /></span>} description={`${o.companyName || o.customerName} · ${o.division.name} · Enquiry date ${fmtDate(o.enquiryDate)}${user?.role === "SUPER_ADMIN" && o.createdAt ? ` · Submitted ${fmtDateTime(o.createdAt)}` : ""}${user && !canPrice(user.role) && !canCreateEnquiry(user.role) ? " · View only" : ""}`}>
+      <PageHeader title={<span className="flex flex-wrap items-center gap-3">{o.orderNumber}<StatusPill status={o.status} justEnquiry={o.justEnquiry} /></span>} description={`${o.companyName || o.customerName} · ${o.division.name} · Enquiry date ${fmtDate(o.enquiryDate)}${user?.role === "SUPER_ADMIN" && o.createdAt ? ` · Submitted ${fmtDateTime(o.createdAt)}` : ""}${user && !canPrice(user.role) && !canCreateEnquiry(user.role) ? " · View only" : ""}`}>
         {user ? <DownloadMenu o={o} name={user.name} isAdmin={user.role === "SUPER_ADMIN"} /> : null}
       </PageHeader>
       {next}
 
       <Panel className="px-4 py-5 sm:px-8">
-        <EnquiryStepper isSample={o.isSample} priced={!!o.pricedAt} sampleSent={!!o.sampleSentAt} replied={!!o.clientResponse} closed={o.status === "CLOSED"} cancelled={o.status === "CANCELLED"} />
+        <EnquiryStepper noPricing={o.justEnquiry && !o.pricedAt} isSample={o.isSample} priced={!!o.pricedAt} sampleSent={!!o.sampleSentAt} replied={!!o.clientResponse} closed={o.status === "CLOSED"} cancelled={o.status === "CANCELLED"} />
       </Panel>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="space-y-6">
-          {canUpdate ? (
+          {o.justEnquiry && !o.pricedAt ? null : canUpdate ? (
             <Panel><PanelHeader title="Pricing" caption={o.pricedAt ? `Added by ${o.pricedBy?.name ?? "Marketing"} on ${fmtDate(o.pricedAt)}` : o.justEnquiry ? "Enquiry only: every detail here is optional." : "Your price for this enquiry."} /><PricingForm o={o} /></Panel>
           ) : (
             <Panel>
