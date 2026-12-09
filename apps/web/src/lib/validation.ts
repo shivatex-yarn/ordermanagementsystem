@@ -89,8 +89,9 @@ export const updateOrderSchema = z
   .partial();
 
 export const pricingSchema = z.object({
-  pricePerUnit: z.coerce.number().positive("Enter a price greater than 0"),
-  priceUnit: z.string().min(1, "Choose a unit").max(40),
+  // Optional here; the route requires a price unless the request is an enquiry only.
+  pricePerUnit: z.preprocess((v) => (v === "" || v == null ? undefined : v), z.coerce.number().positive("Enter a price greater than 0").optional()),
+  priceUnit: z.string().max(40).optional(),
   quantity: optionalText(100),
   paymentTerms: optionalText(200),
   deliveryTime: optionalText(200),

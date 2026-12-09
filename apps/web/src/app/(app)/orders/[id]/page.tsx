@@ -75,7 +75,7 @@ function PricingForm({ o }: { o: Order }) {
   return (
     <form id="pricing" onSubmit={(e) => { e.preventDefault(); void run("pricing", f); }} className="space-y-5 p-5">
       <div className="grid gap-5 sm:grid-cols-2">
-        <Field label="Price (INR)" htmlFor="pp"><Input id="pp" type="number" min="0" step="0.01" required value={f.pricePerUnit} onChange={set("pricePerUnit")} placeholder="285.00" /></Field>
+        <Field label="Price (INR)" optional={o.justEnquiry} htmlFor="pp"><Input id="pp" type="number" min="0" step="0.01" required={!o.justEnquiry} value={f.pricePerUnit} onChange={set("pricePerUnit")} placeholder="285.00" /></Field>
         <Field label="Per" htmlFor="pu">
           <select id="pu" className={selectClass} value={f.priceUnit} onChange={set("priceUnit")}>{PRICE_UNITS.map((u) => <option key={u}>{u}</option>)}</select>
         </Field>
@@ -329,13 +329,13 @@ export default function EnquiryPage({ params }: { params: Promise<{ id: string }
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="space-y-6">
           {canUpdate ? (
-            <Panel><PanelHeader title="Pricing" caption={o.pricedAt ? `Added by ${o.pricedBy?.name ?? "Marketing"} on ${fmtDate(o.pricedAt)}` : "Your price for this enquiry."} /><PricingForm o={o} /></Panel>
+            <Panel><PanelHeader title="Pricing" caption={o.pricedAt ? `Added by ${o.pricedBy?.name ?? "Marketing"} on ${fmtDate(o.pricedAt)}` : o.justEnquiry ? "Enquiry only: every detail here is optional." : "Your price for this enquiry."} /><PricingForm o={o} /></Panel>
           ) : (
             <Panel>
               <PanelHeader title="Pricing" />
               {o.pricedAt ? (
                 <dl className="divide-y divide-[var(--app-line-soft)] px-5 py-2">
-                  <Row k="Price" v={`${fmtMoney(o.pricePerUnit)} per ${o.priceUnit}`} /><Row k="Quantity" v={o.quantity} />
+                  <Row k="Price" v={o.pricePerUnit ? `${fmtMoney(o.pricePerUnit)} per ${o.priceUnit}` : null} /><Row k="Quantity" v={o.quantity} />
                   <Row k="Payment terms" v={o.paymentTerms} /><Row k="Delivery time" v={o.deliveryTime} /><Row k="Pricing remarks" v={o.pricingNotes ? <span className="whitespace-pre-wrap font-semibold">{o.pricingNotes}</span> : null} />
                 </dl>
               ) : <p className="p-5 text-sm text-[var(--app-ink-3)]">No pricing yet.</p>}
@@ -351,7 +351,7 @@ export default function EnquiryPage({ params }: { params: Promise<{ id: string }
 
           <Panel>
             <PanelHeader title="Client feedback" caption={o.clientFeedbackAt ? `Last recorded ${fmtDate(o.clientFeedbackAt)}` : undefined} />
-            {canUpdate && o.pricedAt ? <FeedbackForm o={o} /> : !o.clientFeedback ? (
+            {canUpdate && (o.pricedAt || o.justEnquiry) ? <FeedbackForm o={o} /> : !o.clientFeedback ? (
               <p className="p-5 text-sm text-[var(--app-ink-3)]">{sales && !o.pricedAt ? "Add pricing first, then record what the client says." : "No feedback yet."}</p>
             ) : null}
             <FeedbackHistory o={o} />

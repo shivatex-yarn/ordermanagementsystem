@@ -23,12 +23,15 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid input" }, { status: 400 });
   }
   const d = parsed.data;
+  if (d.pricePerUnit == null && !order.justEnquiry) return NextResponse.json({ error: "Enter a price greater than 0" }, { status: 400 });
+  if (d.pricePerUnit != null && !d.priceUnit) return NextResponse.json({ error: "Choose a unit" }, { status: 400 });
+  const priceText = d.pricePerUnit != null ? `${d.pricePerUnit} per ${d.priceUnit}` : "Details saved, no price";
   const revised = order.pricedAt !== null;
   const updated = await prisma.order.update({
     where: { id },
     data: {
-      pricePerUnit: d.pricePerUnit,
-      priceUnit: d.priceUnit,
+      pricePerUnit: d.pricePerUnit ?? null,
+      priceUnit: d.pricePerUnit != null ? d.priceUnit : null,
       quantity: d.quantity ?? null,
       paymentTerms: d.paymentTerms ?? null,
       deliveryTime: d.deliveryTime ?? null,
@@ -43,10 +46,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     orderId: id,
     type: "PRICING_ADDED",
     title: revised ? "Pricing revised" : "Pricing added",
-    detail: `${d.pricePerUnit} per ${d.priceUnit}`,
+    detail: priceText,
     actorId: Number(auth.payload.sub),
   });
-  await logAudit({ actor: auth.payload, action: revised ? "PRICING_REVISED" : "PRICING_ADDED", category: "ENQUIRY", entityType: "Order", entityId: id, entityLabel: order.orderNumber, detail: `${d.pricePerUnit} per ${d.priceUnit}`, req });
-  void notify([order.createdById, order.assignedToId], { type: "PRICING_ADDED", title: `Pricing ${revised ? "revised" : "added"} on ${order.orderNumber}`, body: `${d.pricePerUnit} per ${d.priceUnit}. You can quote the client now.`, link: `/orders/${id}` }, Number(auth.payload.sub));
+  await logAudit({ actor: auth.payload, action: revised ? "PRICING_REVISED" : "PRICING_ADDED", category: "ENQUIRY", entityType: "Order", entityId: id, entityLabel: order.orderNumber, detail: priceText, req });
+  void notify([order.createdById, order.assignedToId], { type: "PRICING_ADDED", title: `Pricing ${revised ? "revised" : "added"} on ${order.orderNumber}`, body: d.pricePerUnit != null ? `${priceText}. You can quote the client now.` : "Details are in. You can reply to the client now.", link: `/orders/${id}` }, Number(auth.payload.sub));
   return NextResponse.json(updated);
 }
