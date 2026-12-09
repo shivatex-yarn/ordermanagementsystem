@@ -16,7 +16,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const order = await getScopedOrder(id, auth.payload);
   if (!order) return NextResponse.json({ error: "Enquiry not found" }, { status: 404 });
   if (order.status === "CANCELLED") return NextResponse.json({ error: "This enquiry was cancelled" }, { status: 409 });
-  if (!order.pricedAt) return NextResponse.json({ error: "Add pricing before recording client feedback" }, { status: 409 });
+  if (!order.pricedAt && !order.justEnquiry) return NextResponse.json({ error: "Add pricing before recording client feedback" }, { status: 409 });
   const parsed = feedbackSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid input" }, { status: 400 });
