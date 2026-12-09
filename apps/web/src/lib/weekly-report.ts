@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import { loadFeedback } from "@/lib/feedback-report";
+import { FEEDBACK_KINDS, feedbackPdfFileName, renderFeedbackPdf } from "@/lib/weekly-feedback-pdf";
 import { sendEmail } from "@/lib/email";
 import { totalsOf, renderWeeklyEmail, renderWeeklyPdf, weeklyFileName, type Tone, type WeeklyData, type WeeklyPerson, type WeeklyRow, type WeeklySection } from "@/lib/weekly-report-render";
 
@@ -125,8 +126,8 @@ export async function gatherWeeklyData(now = new Date()): Promise<WeeklyData> {
   }
   if (!sections.length) sections.push(await buildSection("All enquiries", [], [], start, now));
 
-  // Client feedback of the last 15 days, with the remarks and who recorded each one.
-  const feedback = await loadFeedback(new Date(now.getTime() - 15 * DAY), now);
+  // Client feedback recorded during the report week, with the remarks and who recorded each one.
+  const feedback = await loadFeedback(start, new Date(end.getTime() - 1));
 
   return { start, endDay, generatedAt: now, sections, feedback };
 }
@@ -141,8 +142,10 @@ export async function sendWeeklyReport(now = new Date()): Promise<WeeklyResult> 
   const data = await gatherWeeklyData(now);
   const fileName = weeklyFileName(data);
   const pdf = await renderWeeklyPdf(data);
+  const feedback = data.feedback ?? [];
+  const detailPdfs = await Promise.all(FEEDBACK_KINDS.map(async (k) => ({ filename: feedbackPdfFileName(k, data), content: await renderFeedbackPdf(k, feedback.filter((f) => f.response === k), data) })));
   const mail = renderWeeklyEmail(data, fileName);
-  const r = await sendEmail({ to, subject: mail.subject, html: mail.html, text: mail.text, attachments: [{ filename: fileName, content: pdf }] });
+  const r = await sendEmail({ to, subject: mail.subject, html: mail.html, text: mail.text, attachments: [{ filename: fileName, content: pdf }, ...detailPdfs] });
   if (!r.ok) return { status: "failed", reason: r.error, recipients: to.length };
   const enquiries = totalsOf(data).logged;
   await prisma.auditLog.create({ data: { userName: "System", category: "TEAM", action: "WEEKLY_REPORT_SENT", detail: `${fileName} to ${to.length} recipient(s), ${enquiries} enquiries` } }).catch(() => {});

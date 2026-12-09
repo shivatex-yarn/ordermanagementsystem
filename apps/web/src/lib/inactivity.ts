@@ -13,7 +13,7 @@ const DAY = 864e5;
 export type InactivityResult = { checked: number; inactive: number; alerted: number; skippedRecent: number; recipients: number; emailed: number; failed: number };
 
 /**
- * Finds Marketing people with no enquiry for 15+ days and emails the Super admin(s) and MD(s) ONE email with a PDF,
+ * Finds Marketing people with no enquiry for 15+ days and emails the Super admin(s) only ONE email with a PDF,
  * grouped by organization. Safe to run daily: a person already reported is only repeated weekly.
  */
 export async function runInactivityAlerts(now = new Date()): Promise<InactivityResult> {
@@ -21,7 +21,7 @@ export async function runInactivityAlerts(now = new Date()): Promise<InactivityR
     where: { role: "MARKETING", active: true, divisions: { some: {} } },
     select: { id: true, name: true, email: true, createdAt: true, organization: { select: { name: true } }, divisions: { select: { division: { select: { name: true } } } } },
   });
-  const leaders = await prisma.user.findMany({ where: { role: { in: ["SUPER_ADMIN", "MANAGING_DIRECTOR"] }, active: true }, select: { id: true, email: true } });
+  const leaders = await prisma.user.findMany({ where: { role: "SUPER_ADMIN", active: true }, select: { id: true, email: true } });
   const result: InactivityResult = { checked: people.length, inactive: 0, alerted: 0, skippedRecent: 0, recipients: leaders.length, emailed: 0, failed: 0 };
   if (!people.length || !leaders.length) return result;
 

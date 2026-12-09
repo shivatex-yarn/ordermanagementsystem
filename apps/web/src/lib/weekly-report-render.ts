@@ -33,7 +33,7 @@ export type WeeklyData = {
   endDay: Date;
   generatedAt: Date;
   sections: WeeklySection[];
-  /** Client feedback of the last 15 days, with remarks and who recorded each one. */
+  /** Client feedback recorded during the report week, with remarks and who recorded each one. */
   feedback?: FeedbackItem[];
 };
 
@@ -285,9 +285,9 @@ export function renderWeeklyEmail(data: WeeklyData, fileName: string): { subject
   const otherItems = fb.filter((x) => x.response !== "CANT_PROCEED");
   const chip = (label: string, n: number, t: { bg: string; fg: string }) => `<span style="display:inline-block;margin:0 6px 6px 0;padding:3px 11px;border-radius:999px;background:${t.bg};color:${t.fg};font-size:12px;font-weight:700;">${esc(label)} ${n}</span>`;
   const cantHtml = `<tr><td style="padding:22px 28px 0;"><div style="background:#f7f8fc;border:1px solid #e6e8f2;border-radius:12px;padding:16px 18px;">
-<div style="font-size:15px;font-weight:800;color:#101828;">Client feedback <span style="font-weight:600;color:#667085;">(last 15 days: ${fb.length})</span></div>
+<div style="font-size:15px;font-weight:800;color:#101828;">Client feedback <span style="font-weight:600;color:#667085;">(this week: ${fb.length})</span></div>
 <div style="margin-top:10px;">${(["ACCEPTED", "NEGOTIATING", "DECLINED", "CANT_PROCEED"] as FeedbackResponse[]).map((r) => chip(RESPONSE_LABEL[r], count(r), tone[r])).join("")}</div>
-${fb.length ? "" : `<div style="margin-top:4px;font-size:13px;color:#667085;">No client feedback in the last 15 days.</div>`}
+${fb.length ? "" : `<div style="margin-top:4px;font-size:13px;color:#667085;">No client feedback this week.</div>`}
 </div></td></tr>
 ${cantItems.length ? `<tr><td style="padding:14px 28px 0;"><div style="background:#fff1f2;border:1px solid #fecdd3;border-radius:12px;padding:16px 18px;">
 <div style="font-size:15px;font-weight:800;color:#9f1239;">Client accepted, but we can't proceed <span style="font-weight:600;color:#be123c;">(${cantItems.length})</span></div>
@@ -314,7 +314,7 @@ ${sectionsHtml}
 <tr><td style="padding:22px 28px 0;"><div style="background:#f7f8fc;border:1px solid #e6e8f2;border-radius:12px;padding:16px 18px;font-size:13px;line-height:1.6;color:#344054;"><div style="font-size:13px;font-weight:800;color:#101828;margin-bottom:8px;">What the numbers mean</div>${GLOSSARY.map(([k, v]) => `<div style="margin:0 0 6px;"><b style="color:#4338ca;">${k}</b> &mdash; ${esc(v)}</div>`).join("")}</div></td></tr>
 <tr><td style="padding:22px 28px 30px;"><table role="presentation" cellpadding="0" cellspacing="0"><tr>
 <td style="background:#4f46e5;border-radius:12px;"><a href="${base}/overview" style="display:inline-block;padding:13px 22px;font-size:14px;font-weight:700;color:#fff;text-decoration:none;">Open the dashboard</a></td>
-<td style="padding-left:12px;font-size:12px;color:#667085;">PDF attached: ${esc(fileName)}</td></tr></table></td></tr>
+<td style="padding-left:12px;font-size:12px;color:#667085;">5 PDFs attached: the full report (${esc(fileName)}), and one each for accepted, negotiating, declined, and accepted but we can't proceed.</td></tr></table></td></tr>
 </table>
 <p style="font-size:12px;color:#a1a1aa;max-width:600px;margin:18px 0 0;text-align:left;">Sent every Monday at 10:00 AM IST. This is an automated message from ${esc(COMPANY_NAME)}.</p>
 </td></tr></table></body></html>`;
@@ -326,10 +326,10 @@ ${sectionsHtml}
       ...sec.people.map((p) => { const c = countsOf(p.rows); return `${p.name}: ${c.priced} priced, ${c.samples} samples, ${c.justEnquiries} enquiry only, ${c.accepted} accepted, ${c.declined} declined, ${c.negotiating} negotiating`; }),
       ...(sec.attention.length ? ["Needs attention:", ...sec.attention.map((a) => `- ${a}`)] : []),
     ]),
-    "", `CLIENT FEEDBACK (last 15 days: ${fb.length})`,
+    "", `CLIENT FEEDBACK (this week: ${fb.length})`,
     ...(fb.length ? fb.map((c) => `${c.orderNumber} · ${c.client} (${c.division}, ${dShort(c.at)}) - ${RESPONSE_LABEL[c.response]}${c.reason ? ` (${c.reason})` : ""}: ${c.details || "No remarks."} [by ${c.by}]`) : ["None."]),
     "", "WHAT THE NUMBERS MEAN", ...GLOSSARY.map(([k, v]) => `${k}: ${v}`),
-    "", `Full report attached: ${fileName}`,
+    "", `Attached: the full report (${fileName}) and one PDF each for accepted, negotiating, declined, and accepted but we can't proceed.`,
   ].join("\n");
   return { subject, html, text };
 }
