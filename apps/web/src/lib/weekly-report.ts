@@ -23,7 +23,7 @@ export function weekWindow(now: Date) {
 
 function describe(o: { status: string; clientResponse: string | null }): { label: string; tone: Tone } {
   if (o.status === "CANCELLED") return { label: "Cancelled", tone: "grey" };
-  if (o.status === "CLOSED") return o.clientResponse === "ACCEPTED" ? { label: "Closed - accepted", tone: "good" } : { label: "Closed - declined", tone: "grey" };
+  if (o.status === "CLOSED") return o.clientResponse === "ACCEPTED" ? { label: "Closed - accepted", tone: "good" } : o.clientResponse === "CANT_PROCEED" ? { label: "Closed - can't proceed", tone: "grey" } : { label: "Closed - declined", tone: "grey" };
   if (o.status === "PRICED") return o.clientResponse === "NEGOTIATING" ? { label: "Negotiating", tone: "warn" } : { label: "Waiting for client", tone: "wait" };
   return { label: "Needs pricing", tone: "warn" };
 }
@@ -55,7 +55,7 @@ async function buildSection(title: string, orders: OrderRow[], marketers: Market
     const { label, tone } = describe(o);
     const price = o.pricePerUnit ? `Rs ${Number(o.pricePerUnit.toString()).toLocaleString("en-IN", { minimumFractionDigits: 2 })} / ${o.priceUnit ?? "unit"}` : "-";
     const response = o.clientResponse
-      ? (o.clientResponse === "ACCEPTED" ? "Accepted" : o.clientResponse === "DECLINED" ? "Declined" : "Negotiating") + (o.clientFeedback ? `: ${o.clientFeedback.slice(0, 40)}${o.clientFeedback.length > 40 ? "..." : ""}` : "")
+      ? (o.clientResponse === "ACCEPTED" ? "Accepted" : o.clientResponse === "DECLINED" ? "Declined" : o.clientResponse === "CANT_PROCEED" ? "Accepted, can't proceed" : "Negotiating") + (o.clientFeedback ? `: ${o.clientFeedback.slice(0, 40)}${o.clientFeedback.length > 40 ? "..." : ""}` : "")
       : "-";
     const row: WeeklyRow = {
       orderNumber: o.orderNumber, enquiryDate: o.enquiryDate, client: o.companyName || o.customerName, division: o.division.name,

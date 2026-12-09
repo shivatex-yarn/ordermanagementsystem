@@ -21,7 +21,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid input" }, { status: 400 });
   }
-  const { clientFeedback, clientResponse } = parsed.data;
+  const { clientResponse, cantProceedReason } = parsed.data;
+  if (clientResponse === "CANT_PROCEED" && !order.justEnquiry) return NextResponse.json({ error: "This option is only for enquiry-only requests" }, { status: 400 });
+  const clientFeedback = clientResponse === "CANT_PROCEED" ? `Can't proceed (${cantProceedReason}). ${parsed.data.clientFeedback.trim()}` : parsed.data.clientFeedback;
+  const word = clientResponse === "ACCEPTED" ? "accepted" : clientResponse === "CANT_PROCEED" ? "accepted, but we can't proceed" : "declined";
   const close = clientResponse !== "NEGOTIATING";
   const updated = await prisma.order.update({
     where: { id },
@@ -36,12 +39,12 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   await appendTimeline({
     orderId: id,
     type: close ? "ENQUIRY_CLOSED" : "CLIENT_FEEDBACK",
-    title: close ? `Client ${clientResponse === "ACCEPTED" ? "accepted" : "declined"}. Enquiry closed` : "Client is negotiating",
+    title: close ? `Client ${word}. Enquiry closed` : "Client is negotiating",
     detail: clientFeedback,
     actorId: Number(auth.payload.sub),
-    metadata: { response: clientResponse },
+    metadata: { response: clientResponse, ...(cantProceedReason ? { reason: cantProceedReason } : {}) },
   });
   await logAudit({ actor: auth.payload, action: close ? "ENQUIRY_CLOSED" : "CLIENT_FEEDBACK", category: "ENQUIRY", entityType: "Order", entityId: id, entityLabel: order.orderNumber, detail: `${clientResponse}: ${clientFeedback.slice(0, 160)}`, req });
-  void notify([order.createdById, order.assignedToId], { type: "CLIENT_FEEDBACK", title: close ? `${order.orderNumber} closed: client ${clientResponse === "ACCEPTED" ? "accepted" : "declined"}` : `Client feedback on ${order.orderNumber}`, body: clientFeedback.slice(0, 140), link: `/orders/${id}` }, Number(auth.payload.sub));
+  void notify([order.createdById, order.assignedToId], { type: "CLIENT_FEEDBACK", title: close ? `${order.orderNumber} closed: client ${word}` : `Client feedback on ${order.orderNumber}`, body: clientFeedback.slice(0, 140), link: `/orders/${id}` }, Number(auth.payload.sub));
   return NextResponse.json(updated);
 }

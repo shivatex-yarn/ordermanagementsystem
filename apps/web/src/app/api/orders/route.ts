@@ -21,13 +21,14 @@ export async function GET(req: Request) {
 
   const PAGE_SIZE = [5, 10].includes(Number(sp.get("pageSize"))) ? Number(sp.get("pageSize")) : DEFAULT_PAGE_SIZE;
   const page = Math.max(1, Number(sp.get("page")) || 1);
-  const [orders, total, counts] = await Promise.all([
+  const [orders, total, counts, enquiryOnly] = await Promise.all([
     prisma.order.findMany({ where, orderBy: [{ enquiryDate: "desc" }, { id: "desc" }], skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE, select: orderListSelect }),
     prisma.order.count({ where }),
     prisma.order.groupBy({ by: ["status"], where: base, _count: { _all: true } }),
+    prisma.order.count({ where: { ...base, justEnquiry: true } }),
   ]);
   const byStatus = Object.fromEntries(counts.map((c) => [c.status, c._count._all]));
-  return NextResponse.json({ orders, total, page, pageSize: PAGE_SIZE, counts: byStatus });
+  return NextResponse.json({ orders, total, page, pageSize: PAGE_SIZE, counts: { ...byStatus, ENQUIRY: enquiryOnly } });
 }
 
 /** Marketing logs a new enquiry. Phone is optional. */

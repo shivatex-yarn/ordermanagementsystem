@@ -120,7 +120,7 @@ export async function computeAnalytics(scope: Prisma.OrderWhereInput, opts: Anal
 
   const accepted = respCount.ACCEPTED ?? 0, declined = respCount.DECLINED ?? 0;
   const label = { PLACED: "Needs pricing", PRICED: "Waiting for client", CLOSED: "Closed", CANCELLED: "Cancelled" } as Record<string, string>;
-  const rlabel = { ACCEPTED: "Accepted", NEGOTIATING: "Negotiating", DECLINED: "Declined" } as Record<string, string>;
+  const rlabel = { ACCEPTED: "Accepted", NEGOTIATING: "Negotiating", DECLINED: "Declined", CANT_PROCEED: "Accepted, can't proceed" } as Record<string, string>;
   return {
     trend: days,
     statusSplit: Object.entries(statusCount).map(([key, value]) => ({ key, label: label[key] ?? key, value })),
