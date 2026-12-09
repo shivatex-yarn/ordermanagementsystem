@@ -1,9 +1,9 @@
 /**
  * Backend scheduler (Node runtime only). Starts once when the server boots and checks every few minutes whether a job is due:
- *   - daily 10:30 AM IST: inactivity alert (15 days without an enquiry) to Super admin and MD
+ *   - daily 10:30 AM IST: inactivity alert (15 days without an enquiry) to the Super admin only
  *   - daily 10:15 AM IST: follow-up email to people with enquiries left without price / sample details for 14+ days
  *   - daily 10:30 AM IST (after the alert): list of who will get the 10-day reminder, to Super admin
- *   - Monday 10:00 AM IST: weekly enquiry report PDF to Super admin, MD and the extra recipient
+ *   - Monday 10:00 AM IST: weekly enquiry report (5 PDFs: all, accepted, negotiating, declined, accepted but can't proceed) to Super admin, MD and the extra recipient
  * Each job records a claim in the audit log, so it runs once even if Vercel Cron, a signed-in request and this timer all fire.
  * On serverless hosting the process may sleep; Vercel Cron (vercel.json) and the first signed-in request then cover it.
  */
