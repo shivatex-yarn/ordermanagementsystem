@@ -56,6 +56,12 @@ export async function PATCH(req: Request, ctx: Ctx) {
       return NextResponse.json({ error: "You don't have access to that division" }, { status: 403 });
     }
   }
+  // Enquiry-only requests skip pricing, so they wait on the client from the start. Keep the status in step when the type changes.
+  const nowEnquiryOnly = d.justEnquiry !== undefined || d.isSample ? !d.isSample && !!d.justEnquiry : existing.justEnquiry;
+  const statusFix =
+    nowEnquiryOnly && existing.status === "PLACED" ? { status: "PRICED" as const }
+    : !nowEnquiryOnly && existing.justEnquiry && existing.status === "PRICED" && !existing.pricedAt && !existing.clientResponse ? { status: "PLACED" as const }
+    : {};
   const blank = (v: string | undefined) => (v === undefined ? undefined : v.trim() === "" ? null : v.trim());
   const order = await prisma.order.update({
     where: { id },
@@ -72,6 +78,7 @@ export async function PATCH(req: Request, ctx: Ctx) {
       ...(d.productDetails ? { productDetails: d.productDetails.trim() } : {}),
       ...(d.isSample !== undefined ? { isSample: d.isSample } : {}),
       ...(d.justEnquiry !== undefined || d.isSample ? { justEnquiry: !d.isSample && !!d.justEnquiry } : {}),
+      ...statusFix,
     },
   });
   // Name what changed so the History entry is useful.
