@@ -67,7 +67,9 @@ export async function computeAnalytics(scope: Prisma.OrderWhereInput, opts: Anal
 
   for (const r of rows) {
     const name = r.companyName || r.customerName;
-    statusCount[r.status] = (statusCount[r.status] ?? 0) + 1;
+    // Show "accepted, can't proceed" as its own slice instead of hiding it inside Closed.
+    const sk = r.status === "CLOSED" && r.clientResponse === "CANT_PROCEED" ? "CANT_PROCEED" : r.status;
+    statusCount[sk] = (statusCount[sk] ?? 0) + 1;
     if (r.clientResponse) respCount[r.clientResponse] = (respCount[r.clientResponse] ?? 0) + 1;
     if (r.isSample) sample++;
     if (r.pricedAt) { priced++; priceMs += r.pricedAt.getTime() - r.createdAt.getTime(); }
@@ -119,7 +121,7 @@ export async function computeAnalytics(scope: Prisma.OrderWhereInput, opts: Anal
   const oldestWaiting = waiting ? { id: waiting.id, orderNumber: waiting.orderNumber, name: waiting.companyName || waiting.customerName, days: Math.max(0, Math.floor((Date.now() - waiting.enquiryDate.getTime()) / 864e5)) } : null;
 
   const accepted = respCount.ACCEPTED ?? 0, declined = respCount.DECLINED ?? 0;
-  const label = { PLACED: "Needs pricing", PRICED: "Waiting for client", CLOSED: "Closed", CANCELLED: "Cancelled" } as Record<string, string>;
+  const label = { PLACED: "Needs pricing", PRICED: "Waiting for client", CLOSED: "Closed", CANT_PROCEED: "Accepted, can't proceed", CANCELLED: "Cancelled" } as Record<string, string>;
   const rlabel = { ACCEPTED: "Accepted", NEGOTIATING: "Negotiating", DECLINED: "Declined", CANT_PROCEED: "Accepted, can't proceed" } as Record<string, string>;
   return {
     trend: days,

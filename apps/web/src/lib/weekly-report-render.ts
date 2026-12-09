@@ -26,12 +26,16 @@ export type WeeklySection = {
   byDivision: { name: string; count: number }[];
   attention: string[];
 };
+/** An enquiry-only request the client accepted but we couldn't take forward, with why. */
+export type CantProceedItem = { orderNumber: string; client: string; division: string; at: Date; reason: string; details: string };
 export type WeeklyData = {
   start: Date;
   /** Last day shown (Sunday), not the exclusive end. */
   endDay: Date;
   generatedAt: Date;
   sections: WeeklySection[];
+  /** Accepted by the client but we can't proceed, last 15 days. Shown as its own block. */
+  cantProceed?: CantProceedItem[];
 };
 
 type RGB = [number, number, number];
@@ -271,7 +275,12 @@ export function renderWeeklyEmail(data: WeeklyData, fileName: string): { subject
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:13px;color:#344054;border-collapse:collapse;">
 <tr style="color:#667085;font-size:11px;text-transform:uppercase;letter-spacing:.08em;"><td style="padding:6px 0;">Person</td><td align="center">Priced</td><td align="center">Samples</td><td align="center">Enquiry only</td><td align="center">Accepted</td><td align="center">Declined</td><td align="center">Negotiating</td></tr>${rows}</table>${attn}</td></tr>`;
   };
-  const sectionsHtml = data.sections.map(block).join("");
+  const cp = data.cantProceed ?? [];
+  const cantHtml = `<tr><td style="padding:22px 28px 0;"><div style="background:#fff1f2;border:1px solid #fecdd3;border-radius:12px;padding:16px 18px;">
+<div style="font-size:15px;font-weight:800;color:#9f1239;">Client accepted, but we can't proceed <span style="font-weight:600;color:#be123c;">(last 15 days: ${cp.length})</span></div>
+${cp.length ? cp.map((c) => `<div style="margin-top:12px;padding-top:12px;border-top:1px solid #fecdd3;font-size:13px;line-height:1.6;color:#344054;"><b style="color:#101828;">${esc(c.orderNumber)} · ${esc(c.client)}</b> <span style="color:#667085;">${esc(c.division)} · ${esc(dShort(c.at))}</span><br><span style="display:inline-block;margin:4px 0;padding:2px 10px;border-radius:999px;background:#ffe4e6;color:#9f1239;font-size:11px;font-weight:700;">${esc(c.reason)}</span><br><span style="white-space:pre-wrap;">${esc(c.details)}</span></div>`).join("") : `<div style="margin-top:8px;font-size:13px;color:#667085;">None in the last 15 days.</div>`}
+</div></td></tr>`;
+  const sectionsHtml = data.sections.map(block).join("") + cantHtml;
   const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${esc(subject)}</title></head>
 <body style="margin:0;padding:0;background:#f3f4fb;">
@@ -300,6 +309,8 @@ ${sectionsHtml}
       ...sec.people.map((p) => { const c = countsOf(p.rows); return `${p.name}: ${c.priced} priced, ${c.samples} samples, ${c.justEnquiries} enquiry only, ${c.accepted} accepted, ${c.declined} declined, ${c.negotiating} negotiating`; }),
       ...(sec.attention.length ? ["Needs attention:", ...sec.attention.map((a) => `- ${a}`)] : []),
     ]),
+    "", `CLIENT ACCEPTED, BUT WE CAN'T PROCEED (last 15 days: ${cp.length})`,
+    ...(cp.length ? cp.map((c) => `${c.orderNumber} · ${c.client} (${c.division}, ${dShort(c.at)}) - ${c.reason}: ${c.details}`) : ["None."]),
     "", "WHAT THE NUMBERS MEAN", ...GLOSSARY.map(([k, v]) => `${k}: ${v}`),
     "", `Full report attached: ${fileName}`,
   ].join("\n");

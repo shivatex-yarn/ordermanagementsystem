@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { prisma } from "@/lib/db";
 import { logAudit, notify, salesInDivision, superAdminIds } from "@/lib/activity";
 import { withAuth } from "@/lib/with-auth";
@@ -6,6 +6,7 @@ import { getScopedOrder } from "@/lib/orders";
 import { feedbackSchema } from "@/lib/validation";
 import { appendTimeline } from "@/lib/timeline";
 import { canPrice } from "@/lib/roles";
+import { sendFeedbackEmails } from "@/lib/email-feedback";
 
 /** Marketing records the client's feedback. Accepted / declined closes the enquiry. */
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
@@ -46,5 +47,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   });
   await logAudit({ actor: auth.payload, action: close ? "ENQUIRY_CLOSED" : "CLIENT_FEEDBACK", category: "ENQUIRY", entityType: "Order", entityId: id, entityLabel: order.orderNumber, detail: `${clientResponse}: ${clientFeedback.slice(0, 160)}`, req });
   void notify([order.createdById, order.assignedToId], { type: "CLIENT_FEEDBACK", title: close ? `${order.orderNumber} closed: client ${word}` : `Client feedback on ${order.orderNumber}`, body: clientFeedback.slice(0, 140), link: `/orders/${id}` }, Number(auth.payload.sub));
+  // Every feedback entry emails the Super admin(s), after the response has gone out.
+  after(async () => {
+    const me = await prisma.user.findUnique({ where: { id: Number(auth.payload.sub) }, select: { name: true } });
+    await sendFeedbackEmails(id, clientResponse, clientFeedback, me?.name ?? auth.payload.email);
+  });
   return NextResponse.json(updated);
 }

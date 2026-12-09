@@ -43,6 +43,7 @@ export async function buildOrderWhere(sp: URLSearchParams, payload: { sub: strin
   const where: Prisma.OrderWhereInput = { ...base };
   const status = sp.get("status");
   if (status === "ENQUIRY") where.justEnquiry = true;
+  else if (status === "CANT_PROCEED") where.clientResponse = "CANT_PROCEED";
   else if (status && ["PLACED", "PRICED", "CLOSED", "CANCELLED"].includes(status)) where.status = status as never;
   return { base, where };
 }

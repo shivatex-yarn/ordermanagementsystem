@@ -23,6 +23,7 @@ type Data = {
   team: { name: string; role: "MARKETING" | "SALES"; count: number; hours: number | null }[];
   topClients: { name: string; count: number; accepted: number }[];
   attention: { id: number; orderNumber: string; client: string; division: string; kind: "No price yet" | "Client silent"; days: number }[];
+  cantProceed: { id: number; orderNumber: string; client: string; division: string; at: string; reason: string; details: string }[];
   openBook: { needsPricing: number; waiting: number };
   samples: { requested: number; sent: number; avgDaysToSend: number | null };
   activity: { id: number; title: string; detail: string | null; at: string; actor: string; orderId: number; orderNumber: string; client: string }[];
@@ -268,6 +269,23 @@ export default function MdDashboard() {
           )}
         </section>
       </div>
+
+      {/* Accepted by the client, but we can't proceed */}
+      <section className={cn(card, "mt-4 p-5")}>
+        <H title="Client accepted, but we can't proceed" sub={`Why we couldn't go ahead, last ${data.days} days`} right={<span className="rounded-full bg-rose-50 px-2.5 py-1 text-xs font-bold text-rose-700">{data.cantProceed.length}</span>} />
+        {data.cantProceed.length === 0 ? <p className="py-4 text-sm text-[var(--app-ink-3)]">None in this period.</p> : (
+          <ul className="space-y-2.5">
+            {data.cantProceed.map((c) => (
+              <li key={c.id}>
+                <Link href={`/orders/${c.id}`} className="block rounded-xl border border-[#e8e8f6] bg-white px-4 py-3 transition-colors hover:bg-[#f3f3ff]">
+                  <span className="flex flex-wrap items-center gap-2"><span className="text-sm font-semibold">{c.orderNumber} · {c.client}</span><span className="rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-700">{c.reason}</span><span className="text-[11px] text-[var(--app-ink-3)]">{c.division} · {new Date(c.at).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}</span></span>
+                  <span className="mt-1 block whitespace-pre-wrap text-sm text-[var(--app-ink-2)]">{c.details}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       {/* Attention, clients, activity */}
       <div className="mt-4 grid gap-4 lg:grid-cols-3">
