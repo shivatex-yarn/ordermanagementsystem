@@ -6,7 +6,7 @@
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import { APP_NAME, COMPANY_NAME } from "@/lib/branding";
-import { loadLogo, type WeeklyData } from "@/lib/weekly-report-render";
+import { GLOSSARY, loadLogo, totalsOf, type WeeklyData } from "@/lib/weekly-report-render";
 import { RESPONSE_LABEL, type FeedbackItem, type FeedbackResponse } from "@/lib/feedback-report";
 
 type RGB = [number, number, number];
@@ -48,16 +48,62 @@ export async function renderFeedbackPdf(kind: FeedbackResponse, items: FeedbackI
   lines.forEach((ln, i) => doc.text(ln, M, y + i * 4.6));
   y += lines.length * 4.6 + 4;
 
-  // Count and a split by division.
-  const byDiv = new Map<string, number>();
-  items.forEach((i) => byDiv.set(i.division, (byDiv.get(i.division) ?? 0) + 1));
-  doc.setFillColor(...SOFT).setDrawColor(...LINE).setLineWidth(0.25).roundedRect(M, y, CW, 18, 3, 3, "FD");
-  doc.setFillColor(...K.accent).roundedRect(M + 0.1, y + 4, 1.2, 10, 0.6, 0.6, "F");
-  doc.setFont("helvetica", "bold").setFontSize(22).setTextColor(...INK).text(String(items.length), M + 7, y + 12.4);
-  doc.setFontSize(8).setTextColor(...MUTE).text(items.length === 1 ? "ENTRY THIS WEEK" : "ENTRIES THIS WEEK", M + 22, y + 8);
-  const split = [...byDiv.entries()].sort((a, b) => b[1] - a[1]).map(([n, c]) => `${n} ${c}`).join("  ·  ");
-  doc.setFont("helvetica", "normal").setFontSize(8.5).setTextColor(...INK).text(split || "-", M + 22, y + 13.5, { maxWidth: CW - 28 });
-  y += 24;
+  const heading = (text: string) => {
+    if (y + 20 > H - 20) { doc.addPage(); y = 47; }
+    doc.setFont("helvetica", "bold").setFontSize(14).setTextColor(...INK).text(text, M, y); y += 6;
+  };
+  const need = (h: number) => { if (y + h > H - 20) { doc.addPage(); y = 47; } };
+
+  /* Week at a glance: the same numbers as the full report, plus the four client responses. */
+  const T = totalsOf(data);
+  const all = data.feedback ?? [];
+  const n = (r: FeedbackResponse) => all.filter((f) => f.response === r).length;
+  heading("Week at a glance");
+  doc.setFont("helvetica", "normal").setFontSize(9).setTextColor(...MUTE).text(`Enquiries logged ${dLong(data.start)} to ${dLong(data.endDay)} · this PDF: ${K.title.toLowerCase()}`, M, y);
+  y += 6;
+  const kpis: [string, number, RGB, FeedbackResponse | null][] = [
+    ["Logged", T.logged, [79, 70, 229], null], ["Priced", T.priced, [55, 138, 221], null], ["Samples given", T.samples, [124, 58, 237], null], ["Enquiry only", T.justEnquiries, [102, 112, 133], null],
+    ["Accepted", n("ACCEPTED"), [27, 175, 122], "ACCEPTED"], ["Negotiating", n("NEGOTIATING"), [237, 161, 0], "NEGOTIATING"], ["Declined", n("DECLINED"), [152, 162, 179], "DECLINED"], ["Accepted, can't proceed", n("CANT_PROCEED"), [225, 29, 72], "CANT_PROCEED"],
+  ];
+  const gap = 3, kw = (CW - gap * 3) / 4;
+  kpis.forEach(([label, v, col, r], i) => {
+    const x = M + (i % 4) * (kw + gap), yy = y + Math.floor(i / 4) * (20 + gap);
+    const mine = r === kind;
+    doc.setFillColor(...(mine ? TINT : SOFT)).setDrawColor(...(mine ? col : LINE)).setLineWidth(mine ? 0.6 : 0.25).roundedRect(x, yy, kw, 20, 3, 3, "FD");
+    doc.setFillColor(...col).roundedRect(x + 0.1, yy + 4, 1.2, 12, 0.6, 0.6, "F");
+    doc.setFont("helvetica", "bold").setFontSize(6.6).setTextColor(...MUTE).text(label.toUpperCase(), x + 5, yy + 7.5, { maxWidth: kw - 7 });
+    doc.setFontSize(16).setTextColor(...INK).text(String(v), x + 5, yy + 16);
+  });
+  y += 2 * 20 + gap + 8;
+
+  /* Bars: how this week's entries split by division, by person and (can't proceed) by reason. */
+  const bars = (title: string, entries: [string, number][]) => {
+    if (!entries.length) return;
+    heading(title);
+    const max = Math.max(...entries.map((e) => e[1]));
+    entries.forEach(([label, c]) => {
+      need(7);
+      doc.setFont("helvetica", "normal").setFontSize(8.5).setTextColor(...MUTE).text(label, M, y + 3.2, { maxWidth: 50 });
+      doc.setFillColor(...K.accent).roundedRect(M + 54, y, Math.max(2, ((CW - 66) * c) / max), 4.4, 2.2, 2.2, "F");
+      doc.setFont("helvetica", "bold").setTextColor(...INK).text(String(c), M + CW - 4, y + 3.4, { align: "right" });
+      y += 7;
+    });
+    y += 4;
+  };
+  const tally = (key: (i: FeedbackItem) => string) => {
+    const m = new Map<string, number>();
+    items.forEach((i) => m.set(key(i), (m.get(key(i)) ?? 0) + 1));
+    return [...m.entries()].sort((a, b) => b[1] - a[1]);
+  };
+  if (items.length) {
+    bars("Entries by division", tally((i) => i.division));
+    if (kind === "CANT_PROCEED") bars("Reasons we can't proceed", tally((i) => i.reason ?? "Other"));
+    bars("Recorded by", tally((i) => i.by));
+  }
+
+  heading(K.title);
+  doc.setFont("helvetica", "normal").setFontSize(9).setTextColor(...MUTE).text(items.length ? `${items.length} ${items.length === 1 ? "entry" : "entries"} this week, with the remarks and who recorded them.` : K.empty, M, y);
+  y += 4;
 
   if (!items.length) {
     doc.setFont("helvetica", "normal").setFontSize(11).setTextColor(...MUTE).text(K.empty, M, y + 6);
@@ -78,8 +124,23 @@ export async function renderFeedbackPdf(kind: FeedbackResponse, items: FeedbackI
         ? { 0: { cellWidth: 19, fontStyle: "bold", textColor: INDIGO_D }, 1: { cellWidth: 13 }, 2: { cellWidth: 28 }, 3: { cellWidth: 20 }, 4: { cellWidth: 22, fontStyle: "bold" }, 5: { cellWidth: "auto" }, 6: { cellWidth: 22 } }
         : { 0: { cellWidth: 19, fontStyle: "bold", textColor: INDIGO_D }, 1: { cellWidth: 14 }, 2: { cellWidth: 32 }, 3: { cellWidth: 22 }, 4: { cellWidth: "auto" }, 5: { cellWidth: 24 } },
     });
-    y = lastY() + 4;
+    y = lastY() + 8;
   }
+
+  /* What the words mean, same wording as the full report. */
+  const GLOSS: [string, string][] = [...GLOSSARY, ["Accepted, can't proceed", "The client agreed, but we cannot take the enquiry forward (for example we can't develop it). The enquiry is closed, with the reason and details recorded."]];
+  const gl = GLOSS.map(([, v]) => doc.setFont("helvetica", "normal").setFontSize(8.4).splitTextToSize(v, CW - 40) as string[]);
+  const gh = 14 + gl.reduce((t, l) => t + l.length * 4.2 + 2.4, 0);
+  need(gh);
+  doc.setFillColor(...SOFT).setDrawColor(...LINE).setLineWidth(0.25).roundedRect(M, y, CW, gh, 3, 3, "FD");
+  doc.setFont("helvetica", "bold").setFontSize(9.5).setTextColor(...INK).text("What the numbers mean", M + 5, y + 7);
+  let gy = y + 13;
+  GLOSS.forEach(([k], i) => {
+    doc.setFont("helvetica", "bold").setFontSize(8.4).setTextColor(...INDIGO_D).text(k, M + 5, gy);
+    doc.setFont("helvetica", "normal").setTextColor(...MUTE);
+    gl[i].forEach((ln, j) => doc.text(ln, M + 35, gy + j * 4.2));
+    gy += gl[i].length * 4.2 + 2.4;
+  });
 
   const pages = doc.getNumberOfPages();
   for (let i = 1; i <= pages; i++) {
