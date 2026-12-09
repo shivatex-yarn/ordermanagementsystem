@@ -1,4 +1,4 @@
-import { parseCantProceed } from "@/lib/cant-proceed";
+import { loadFeedback } from "@/lib/feedback-report";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { withRole } from "@/lib/with-auth";
@@ -136,11 +136,8 @@ export async function GET(req: Request) {
     ...open.filter((r) => r.status === "PRICED" && r.pricedAt && now - r.pricedAt.getTime() > 10 * DAY).map((r) => ({ id: r.id, orderNumber: r.orderNumber, client: r.companyName || r.customerName, division: r.division.name, kind: "Client silent" as const, days: Math.floor((now - r.pricedAt!.getTime()) / DAY) })),
   ].sort((a, b) => b.days - a.days).slice(0, 6);
 
-  // Accepted by the client, but we can't proceed: reason and remarks, newest first.
-  const cantProceed = live
-    .filter((r) => r.clientResponse === "CANT_PROCEED" && (r.closedAt ?? r.enquiryDate) >= start && (r.closedAt ?? r.enquiryDate) <= end)
-    .sort((a, b) => (b.closedAt ?? b.enquiryDate).getTime() - (a.closedAt ?? a.enquiryDate).getTime())
-    .map((r) => ({ id: r.id, orderNumber: r.orderNumber, client: r.companyName || r.customerName, division: r.division.name, at: r.closedAt ?? r.enquiryDate, ...parseCantProceed(r.clientFeedback) }));
+  // Every client response in the period, with the remarks and who recorded them.
+  const feedback = (await loadFeedback(start, end)).map((f) => ({ ...f, at: f.at.toISOString() }));
 
   // Activity feed
   const events = await prisma.enquiryTimelineEvent.findMany({
@@ -153,7 +150,7 @@ export async function GET(req: Request) {
     days, comparedWith: { from: dayKey(prevStart), to: dayKey(new Date(start.getTime() - 1)) },
     current: c, previous: p, trend,
     funnel: [{ label: "Logged", value: c.logged }, { label: "Priced", value: c.priced }, { label: "Client replied", value: c.replied }, { label: "Accepted", value: c.accepted }],
-    divisions, ageing, months, team, topClients, attention, cantProceed,
+    divisions, ageing, months, team, topClients, attention, feedback,
     openBook: { needsPricing: open.filter((r) => r.status === "PLACED").length, waiting: open.filter((r) => r.status === "PRICED").length },
     samples: { requested: c.samples, sent: sampleSent.length, avgDaysToSend: sampleSent.length ? r1(sampleSent.reduce((a, r) => a + (r.sampleSentAt!.getTime() - r.enquiryDate.getTime()) / DAY, 0) / sampleSent.length) : null },
     activity: events.map((e) => ({ id: e.id, title: e.title, detail: e.detail, at: e.createdAt, actor: e.actor?.name ?? "System", orderId: e.order.id, orderNumber: e.order.orderNumber, client: e.order.companyName || e.order.customerName })),

@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db";
-import { parseCantProceed } from "@/lib/cant-proceed";
+import { loadFeedback } from "@/lib/feedback-report";
 import { sendEmail } from "@/lib/email";
 import { totalsOf, renderWeeklyEmail, renderWeeklyPdf, weeklyFileName, type Tone, type WeeklyData, type WeeklyPerson, type WeeklyRow, type WeeklySection } from "@/lib/weekly-report-render";
 
@@ -125,15 +125,10 @@ export async function gatherWeeklyData(now = new Date()): Promise<WeeklyData> {
   }
   if (!sections.length) sections.push(await buildSection("All enquiries", [], [], start, now));
 
-  // Separate block: enquiry-only requests the client accepted but we can't take forward, last 15 days.
-  const cantRows = await prisma.order.findMany({
-    where: { clientResponse: "CANT_PROCEED", status: "CLOSED", closedAt: { gte: new Date(now.getTime() - 15 * DAY) } },
-    orderBy: { closedAt: "desc" },
-    select: { orderNumber: true, customerName: true, companyName: true, clientFeedback: true, closedAt: true, division: { select: { name: true } } },
-  });
-  const cantProceed = cantRows.map((r) => ({ orderNumber: r.orderNumber, client: r.companyName || r.customerName, division: r.division.name, at: r.closedAt ?? now, ...parseCantProceed(r.clientFeedback) }));
+  // Client feedback of the last 15 days, with the remarks and who recorded each one.
+  const feedback = await loadFeedback(new Date(now.getTime() - 15 * DAY), now);
 
-  return { start, endDay, generatedAt: now, sections, cantProceed };
+  return { start, endDay, generatedAt: now, sections, feedback };
 }
 
 export type WeeklyResult = { status: "sent" | "skipped" | "failed"; reason?: string; recipients?: number; enquiries?: number };

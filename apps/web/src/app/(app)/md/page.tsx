@@ -23,7 +23,7 @@ type Data = {
   team: { name: string; role: "MARKETING" | "SALES"; count: number; hours: number | null }[];
   topClients: { name: string; count: number; accepted: number }[];
   attention: { id: number; orderNumber: string; client: string; division: string; kind: "No price yet" | "Client silent"; days: number }[];
-  cantProceed: { id: number; orderNumber: string; client: string; division: string; at: string; reason: string; details: string }[];
+  feedback: { orderId: number; orderNumber: string; client: string; division: string; at: string; response: "ACCEPTED" | "NEGOTIATING" | "DECLINED" | "CANT_PROCEED"; reason: string | null; details: string; by: string }[];
   openBook: { needsPricing: number; waiting: number };
   samples: { requested: number; sent: number; avgDaysToSend: number | null };
   activity: { id: number; title: string; detail: string | null; at: string; actor: string; orderId: number; orderNumber: string; client: string }[];
@@ -31,6 +31,8 @@ type Data = {
 
 const P = { indigo: "#4f46e5", green: "#10b981", amber: "#f59e0b", rose: "#f43f5e", sky: "#0ea5e9", grid: "#eceef5", axis: "#667085" };
 const tip = { background: "#ffffff", border: "1px solid #e6e8ec", borderRadius: 12, fontSize: 12, color: "#101828", boxShadow: "none" } as const;
+const FB_LABEL = { ACCEPTED: "Accepted", NEGOTIATING: "Negotiating", DECLINED: "Declined", CANT_PROCEED: "Accepted, can't proceed" } as const;
+const FB_STYLE = { ACCEPTED: "bg-emerald-50 text-emerald-700", NEGOTIATING: "bg-amber-50 text-amber-700", DECLINED: "bg-slate-100 text-slate-600", CANT_PROCEED: "bg-rose-50 text-rose-700" } as const;
 const card = "rounded-2xl border border-[#e8e8f6] bg-[#fafaff]";
 const PERIODS = [{ d: 7, l: "7D" }, { d: 15, l: "15D" }, { d: 30, l: "30D" }, { d: 90, l: "90D" }, { d: 365, l: "1Y" }];
 
@@ -270,16 +272,27 @@ export default function MdDashboard() {
         </section>
       </div>
 
-      {/* Accepted by the client, but we can't proceed */}
+      {/* Every client response, with the remarks and who recorded them */}
       <section className={cn(card, "mt-4 p-5")}>
-        <H title="Client accepted, but we can't proceed" sub={`Why we couldn't go ahead, last ${data.days} days`} right={<span className="rounded-full bg-rose-50 px-2.5 py-1 text-xs font-bold text-rose-700">{data.cantProceed.length}</span>} />
-        {data.cantProceed.length === 0 ? <p className="py-4 text-sm text-[var(--app-ink-3)]">None in this period.</p> : (
+        <H title="Client feedback and reasons" sub={`What clients said and why, last ${data.days} days`} right={<span className="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700">{data.feedback.length}</span>} />
+        <div className="mb-3 flex flex-wrap gap-2">
+          {(["ACCEPTED", "NEGOTIATING", "DECLINED", "CANT_PROCEED"] as const).map((r) => (
+            <span key={r} className={cn("rounded-full px-2.5 py-1 text-[11px] font-bold", FB_STYLE[r])}>{FB_LABEL[r]} {data.feedback.filter((f) => f.response === r).length}</span>
+          ))}
+        </div>
+        {data.feedback.length === 0 ? <p className="py-4 text-sm text-[var(--app-ink-3)]">No client feedback in this period.</p> : (
           <ul className="space-y-2.5">
-            {data.cantProceed.map((c) => (
-              <li key={c.id}>
-                <Link href={`/orders/${c.id}`} className="block rounded-xl border border-[#e8e8f6] bg-white px-4 py-3 transition-colors hover:bg-[#f3f3ff]">
-                  <span className="flex flex-wrap items-center gap-2"><span className="text-sm font-semibold">{c.orderNumber} · {c.client}</span><span className="rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-700">{c.reason}</span><span className="text-[11px] text-[var(--app-ink-3)]">{c.division} · {new Date(c.at).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}</span></span>
-                  <span className="mt-1 block whitespace-pre-wrap text-sm text-[var(--app-ink-2)]">{c.details}</span>
+            {[...data.feedback].sort((a, b) => Number(b.response === "CANT_PROCEED") - Number(a.response === "CANT_PROCEED")).map((f, i) => (
+              <li key={`${f.orderId}-${f.at}-${i}`}>
+                <Link href={`/orders/${f.orderId}`} className="block rounded-xl border border-[#e8e8f6] bg-white px-4 py-3 transition-colors hover:bg-[#f3f3ff]">
+                  <span className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-semibold">{f.orderNumber} · {f.client}</span>
+                    <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-bold", FB_STYLE[f.response])}>{FB_LABEL[f.response]}</span>
+                    {f.reason ? <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-700">{f.reason}</span> : null}
+                    <span className="text-[11px] text-[var(--app-ink-3)]">{f.division} · {new Date(f.at).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}</span>
+                  </span>
+                  <span className="mt-1 block whitespace-pre-wrap text-sm text-[var(--app-ink-2)]">{f.details || "No remarks."}</span>
+                  <span className="mt-1 block text-[11px] text-[var(--app-ink-3)]">Remarks by {f.by}</span>
                 </Link>
               </li>
             ))}
