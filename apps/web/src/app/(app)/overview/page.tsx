@@ -49,19 +49,19 @@ export default function OverviewPage() {
     placeholderData: keepPreviousData,
   });
   if (isLoading || !data) return <PanelSkeleton className="h-96" />;
-  const s = data.byStatus;
+  const t = data.analytics.tiles;
   return (
     <>
       <PageHeader title="Overview" description="Every division at a glance. Read-only." />
       <OldestWaiting o={data.analytics.oldestWaiting} />
       <FilterBar days={days} onDays={setDays} from={from} to={to} onRange={(f, t) => { setFrom(f); setTo(t); }} division={division} onDivision={setDivision} divisions={user?.divisions ?? []} />
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-6">
-        <Tile label="Needs pricing" value={s.PLACED ?? 0} icon={CircleDashed} tone="bg-[var(--app-act-bg)] text-[var(--app-act-ink)]" href="/orders?status=PLACED" />
-        <Tile label="Waiting for client" value={s.PRICED ?? 0} icon={Hourglass} tone="bg-[var(--app-wait-bg)] text-[var(--app-wait-ink)]" href="/orders?status=PRICED" />
-        <Tile label="Accepted, can't proceed" value={data.cantProceed} icon={CircleSlash} tone="bg-[var(--app-late-bg)] text-[var(--app-late-ink)]" href="/orders?status=CANT_PROCEED" />
-        <Tile label="Closed" value={s.CLOSED ?? 0} icon={CheckCircle2} tone="bg-[var(--app-done-bg)] text-[var(--app-done-ink)]" href="/orders?status=CLOSED" />
-        <Tile label="Sample requests" value={data.samples} icon={FlaskConical} tone="bg-[var(--app-brand-tint)] text-[var(--app-brand)]" href="/orders" />
-        <Tile label="Enquiry only" value={data.justEnquiries} icon={MessageCircleQuestion} tone="bg-[var(--app-surface-sunk)] text-[var(--app-ink-2)]" href="/orders?status=ENQUIRY" />
+        <Tile label="Needs pricing" value={t.placed} icon={CircleDashed} tone="bg-[var(--app-act-bg)] text-[var(--app-act-ink)]" href="/orders?status=PLACED" />
+        <Tile label="Waiting for client" value={t.priced} icon={Hourglass} tone="bg-[var(--app-wait-bg)] text-[var(--app-wait-ink)]" href="/orders?status=PRICED" />
+        <Tile label="Accepted, can't proceed" value={t.cantProceed} icon={CircleSlash} tone="bg-[var(--app-late-bg)] text-[var(--app-late-ink)]" href="/orders?status=CANT_PROCEED" />
+        <Tile label="Closed" value={t.closed} icon={CheckCircle2} tone="bg-[var(--app-done-bg)] text-[var(--app-done-ink)]" href="/orders?status=CLOSED" />
+        <Tile label="Sample requests" value={t.samples} icon={FlaskConical} tone="bg-[var(--app-brand-tint)] text-[var(--app-brand)]" href="/orders" />
+        <Tile label="Enquiry only" value={t.justEnquiries} icon={MessageCircleQuestion} tone="bg-[var(--app-surface-sunk)] text-[var(--app-ink-2)]" href="/orders?status=ENQUIRY" />
       </div>
 
       <Panel><KpiStrip k={data.analytics.kpis} /></Panel>

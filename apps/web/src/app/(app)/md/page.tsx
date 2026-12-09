@@ -7,6 +7,7 @@ import { Area, AreaChart, Bar, CartesianGrid, ComposedChart, Legend, Line, Respo
 import { ArrowDownRight, ArrowRight, ArrowUpRight, FlaskConical, Siren, X } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { api, fmtDateTime } from "@/lib/format";
+import { LatestEnquiries } from "@/components/dashboard/latest-enquiries";
 import { PanelSkeleton } from "@/components/ui/panel";
 import { cn } from "@/lib/utils";
 
@@ -90,13 +91,14 @@ export default function MdDashboard() {
   const [to, setTo] = useState("");
   const [division, setDivision] = useState("");
   const [organization, setOrganization] = useState("");
+  const [fbFilter, setFbFilter] = useState<"" | "ACCEPTED" | "NEGOTIATING" | "DECLINED" | "CANT_PROCEED">("");
   const { data: og } = useQuery({ queryKey: ["organizations"], queryFn: () => api<{ organizations: { id: number; name: string; active: boolean }[] }>("/api/organizations"), staleTime: 60_000 });
   const qs = new URLSearchParams({ days: String(days) });
   if (from) qs.set("from", from);
   if (to) qs.set("to", to);
   if (division) qs.set("divisionId", division);
   if (organization) qs.set("organizationId", organization);
-  const { data, isLoading } = useQuery({ queryKey: ["md", days, from, to, division, organization], queryFn: () => api<Data>(`/api/md?${qs}`), placeholderData: keepPreviousData, staleTime: 30_000 });
+  const { data, isLoading, isFetching } = useQuery({ queryKey: ["md", days, from, to, division, organization], queryFn: () => api<Data>(`/api/md?${qs}`), placeholderData: keepPreviousData, staleTime: 30_000 });
   if (isLoading || !data) return <PanelSkeleton className="h-[48rem]" />;
 
   const c = data.current, p = data.previous;
@@ -109,13 +111,13 @@ export default function MdDashboard() {
   const maxTeam = Math.max(1, ...data.team.map((t) => t.count));
 
   return (
-    <div className="rounded-[28px] bg-white p-5 text-[var(--app-ink)] ring-1 ring-[var(--app-line)] sm:p-8" style={{ backgroundImage: "radial-gradient(50rem 22rem at 90% -8%, rgba(99,102,241,0.09), transparent 60%)" }}>
+    <div aria-busy={isFetching} className={cn("rounded-[28px] bg-white p-5 text-[var(--app-ink)] ring-1 ring-[var(--app-line)] transition-opacity sm:p-8", isFetching && "opacity-60")} style={{ backgroundImage: "radial-gradient(50rem 22rem at 90% -8%, rgba(99,102,241,0.09), transparent 60%)" }}>
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-5">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--app-brand)]">Executive overview</p>
           <h1 className="mt-1 text-3xl font-extrabold tracking-tight text-[var(--app-ink)] sm:text-4xl">{greet}, {user?.name.split(" ")[0]}</h1>
-          <p className="mt-1.5 text-sm text-[var(--app-ink-3)]">{custom ? "Your date range" : `Last ${data.days} days`} compared with the {data.days} days before it.</p>
+          <p className="mt-1.5 text-sm text-[var(--app-ink-3)]">{custom ? "Your date range" : `Last ${data.days} days`} compared with the {data.days} days before it. Read-only.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div role="radiogroup" aria-label="Period" className="inline-flex rounded-xl border border-[#e8e8f6] bg-white p-1">
@@ -272,17 +274,24 @@ export default function MdDashboard() {
         </section>
       </div>
 
+      {/* Every enquiry, read-only */}
+      <div className="mt-4"><LatestEnquiries division={division} dateFrom={from} dateTo={to} organization={organization} /></div>
+
       {/* Every client response, with the remarks and who recorded them */}
       <section className={cn(card, "mt-4 p-5")}>
         <H title="Client feedback and reasons" sub={`What clients said and why, last ${data.days} days`} right={<span className="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700">{data.feedback.length}</span>} />
-        <div className="mb-3 flex flex-wrap gap-2">
+        <div className="mb-3 flex flex-wrap gap-2" role="group" aria-label="Filter client feedback">
+          <button type="button" onClick={() => setFbFilter("")} aria-pressed={!fbFilter} className={cn("rounded-full px-2.5 py-1 text-[11px] font-bold ring-1 ring-[#e8e8f6]", !fbFilter ? "bg-indigo-600 text-white ring-indigo-600" : "bg-white text-[var(--app-ink-2)] hover:bg-[#f3f3ff]")}>All {data.feedback.length}</button>
           {(["ACCEPTED", "NEGOTIATING", "DECLINED", "CANT_PROCEED"] as const).map((r) => (
-            <span key={r} className={cn("rounded-full px-2.5 py-1 text-[11px] font-bold", FB_STYLE[r])}>{FB_LABEL[r]} {data.feedback.filter((f) => f.response === r).length}</span>
+            <button type="button" key={r} onClick={() => setFbFilter(fbFilter === r ? "" : r)} aria-pressed={fbFilter === r} className={cn("rounded-full px-2.5 py-1 text-[11px] font-bold transition-shadow", FB_STYLE[r], fbFilter === r ? "ring-2 ring-indigo-600" : "hover:ring-1 hover:ring-current")}>{FB_LABEL[r]} {data.feedback.filter((f) => f.response === r).length}</button>
           ))}
         </div>
-        {data.feedback.length === 0 ? <p className="py-4 text-sm text-[var(--app-ink-3)]">No client feedback in this period.</p> : (
+        {(() => {
+          const shown = data.feedback.filter((f) => !fbFilter || f.response === fbFilter);
+          if (shown.length === 0) return <p className="py-4 text-sm text-[var(--app-ink-3)]">{data.feedback.length === 0 ? "No client feedback in this period." : `No ${FB_LABEL[fbFilter as keyof typeof FB_LABEL] ?? ""} responses in this period.`}</p>;
+          return (
           <ul className="space-y-2.5">
-            {[...data.feedback].sort((a, b) => Number(b.response === "CANT_PROCEED") - Number(a.response === "CANT_PROCEED")).map((f, i) => (
+            {[...shown].sort((a, b) => Number(b.response === "CANT_PROCEED") - Number(a.response === "CANT_PROCEED")).map((f, i) => (
               <li key={`${f.orderId}-${f.at}-${i}`}>
                 <Link href={`/orders/${f.orderId}`} className="block rounded-xl border border-[#e8e8f6] bg-white px-4 py-3 transition-colors hover:bg-[#f3f3ff]">
                   <span className="flex flex-wrap items-center gap-2">
@@ -297,7 +306,8 @@ export default function MdDashboard() {
               </li>
             ))}
           </ul>
-        )}
+          );
+        })()}
       </section>
 
       {/* Attention, clients, activity */}

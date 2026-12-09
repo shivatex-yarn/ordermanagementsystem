@@ -26,7 +26,9 @@ export async function GET(req: Request) {
   const organizationId = Number(sp.get("organizationId")) || undefined;
   const sixMonthsAgo = new Date(Date.now() - 183 * DAY);
 
-  const rowsAll = await prisma.order.findMany({
+  const orderScope = { ...(divisionId ? { divisionId } : {}), ...(organizationId ? { createdBy: { organizationId } } : {}) };
+  // Independent queries run together instead of one after another.
+  const [rowsAll, feedbackRaw, events] = await Promise.all([prisma.order.findMany({
     where: { enquiryDate: { gte: new Date(Math.min(prevStart.getTime(), sixMonthsAgo.getTime())) }, ...(divisionId ? { divisionId } : {}), ...(organizationId ? { createdBy: { organizationId } } : {}) },
     take: 8000,
     select: {
@@ -34,7 +36,15 @@ export async function GET(req: Request) {
       sampleSentAt: true, pricedAt: true, clientResponse: true, clientFeedback: true, closedAt: true,
       division: { select: { id: true, name: true } }, createdBy: { select: { name: true } }, pricedBy: { select: { name: true } },
     },
-  });
+  }),
+    loadFeedback(start, end, orderScope),
+    prisma.enquiryTimelineEvent.findMany({
+      where: { order: orderScope },
+      orderBy: { createdAt: "desc" }, take: 10,
+      select: { id: true, title: true, detail: true, createdAt: true, actor: { select: { name: true } }, order: { select: { id: true, orderNumber: true, companyName: true, customerName: true, divisionId: true } } },
+    }),
+  ]);
+
   const live = rowsAll.filter((r) => r.status !== "CANCELLED");
   const cur = live.filter((r) => r.enquiryDate >= start && r.enquiryDate <= end);
   const prev = live.filter((r) => r.enquiryDate >= prevStart && r.enquiryDate < start);
@@ -137,13 +147,7 @@ export async function GET(req: Request) {
   ].sort((a, b) => b.days - a.days).slice(0, 6);
 
   // Every client response in the period, with the remarks and who recorded them.
-  const feedback = (await loadFeedback(start, end)).map((f) => ({ ...f, at: f.at.toISOString() }));
-
-  // Activity feed
-  const events = await prisma.enquiryTimelineEvent.findMany({
-    orderBy: { createdAt: "desc" }, take: 10,
-    select: { id: true, title: true, detail: true, createdAt: true, actor: { select: { name: true } }, order: { select: { id: true, orderNumber: true, companyName: true, customerName: true, divisionId: true } } },
-  });
+  const feedback = feedbackRaw.map((f) => ({ ...f, at: f.at.toISOString() }));
 
   const sampleSent = cur.filter((r) => r.isSample && r.sampleSentAt);
   return NextResponse.json({
