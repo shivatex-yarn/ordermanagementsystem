@@ -66,6 +66,8 @@ export async function POST(req: Request) {
     productDetails: d.productDetails,
     isSample: d.isSample,
     justEnquiry: d.justEnquiry && !d.isSample,
+    // An enquiry-only request has no pricing step, so it starts out waiting for the client.
+    ...(d.justEnquiry && !d.isSample ? { status: "PRICED" as const } : {}),
     assignedToId: d.assignedToId ?? null,
     createdById: Number(auth.payload.sub),
   });
@@ -81,7 +83,7 @@ export async function POST(req: Request) {
   after(async () => {
     await Promise.all([
       logAudit({ actor: auth.payload, action: "ENQUIRY_CREATED", category: "ENQUIRY", entityType: "Order", entityId: order.id, entityLabel: order.orderNumber, detail: `${d.companyName || d.customerName}${d.isSample ? " · sample" : ""}`, req }),
-      salesInDivision(d.divisionId).then((ids) => notify(ids, { type: "ENQUIRY_NEW", title: `New enquiry ${order.orderNumber}`, body: `${d.companyName || d.customerName} needs pricing${d.isSample ? " (sample requested)" : ""}.`, link: `/orders/${order.id}` }, me)),
+      salesInDivision(d.divisionId).then((ids) => notify(ids, { type: "ENQUIRY_NEW", title: `New enquiry ${order.orderNumber}`, body: `${d.companyName || d.customerName} ${d.justEnquiry && !d.isSample ? "sent an enquiry only (no price needed)" : "needs pricing"}${d.isSample ? " (sample requested)" : ""}.`, link: `/orders/${order.id}` }, me)),
       superAdminIds().then((ids) => notify(ids, { type: "ENQUIRY_NEW", title: `New enquiry ${order.orderNumber}`, body: `${d.companyName || d.customerName} logged by ${auth.payload.email}.`, link: `/orders/${order.id}` }, me)),
     ]);
   });
