@@ -40,6 +40,7 @@ const TABS = [
   { key: "", label: "All" },
   { key: "PLACED", label: "Needs pricing" },
   { key: "PRICED", label: "Waiting for client" },
+  { key: "ENQUIRY", label: "Enquiry only" },
   { key: "CLOSED", label: "Closed" },
   { key: "CANCELLED", label: "Cancelled" },
 ];
@@ -72,7 +73,7 @@ function List() {
     placeholderData: keepPreviousData,
   });
   const counts = data?.counts ?? {};
-  const total = Object.values(counts).reduce((a, b) => a + b, 0);
+  const total = Object.entries(counts).reduce((a, [k, b]) => (k === "ENQUIRY" ? a : a + b), 0);
   const filtered = !!(status || division || organization || q.trim() || from || to);
   const pages = Math.max(1, Math.ceil((data?.total ?? 0) / (data?.pageSize ?? 10)));
   const firstRow = data && data.total ? (data.page - 1) * data.pageSize + 1 : 0;

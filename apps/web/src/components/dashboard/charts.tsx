@@ -6,7 +6,7 @@ export { KpiStrip } from "@/components/dashboard/kpi-strip";
 
 const C = { brand: "#4f46e5", act: "#eda100", wait: "#378add", done: "#1baf7a", late: "#e24b4a", grey: "#98a2b3", grid: "#eceef2", axis: "#667085" };
 const STATUS_COLOR: Record<string, string> = { PLACED: C.act, PRICED: C.wait, CLOSED: C.done, CANCELLED: C.grey };
-const RESP_COLOR: Record<string, string> = { ACCEPTED: C.done, NEGOTIATING: C.act, DECLINED: C.late };
+const RESP_COLOR: Record<string, string> = { ACCEPTED: C.done, NEGOTIATING: C.act, DECLINED: C.late, CANT_PROCEED: C.grey };
 const tip = { borderRadius: 12, border: "1px solid #e6e8ec", fontSize: 12, boxShadow: "none" } as const;
 
 export function TrendChart({ data }: { data: Analytics["trend"] }) {

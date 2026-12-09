@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CANT_PROCEED_REASONS } from "@/lib/feedback-options";
 
 const optionalText = (max = 2000) =>
   z
@@ -103,10 +104,17 @@ export const sampleSchema = z.object({
   sampleRemarks: z.string().trim().min(1, "Write the remarks").max(5000),
 });
 
-export const feedbackSchema = z.object({
-  clientResponse: z.enum(["ACCEPTED", "NEGOTIATING", "DECLINED"]),
-  clientFeedback: z.string().min(1, "Write what the client said").max(10000),
-});
+export const feedbackSchema = z
+  .object({
+    clientResponse: z.enum(["ACCEPTED", "NEGOTIATING", "DECLINED", "CANT_PROCEED"]),
+    clientFeedback: z.string().min(1, "Write what the client said").max(10000),
+    cantProceedReason: z.enum(CANT_PROCEED_REASONS).optional(),
+  })
+  .superRefine((v, ctx) => {
+    if (v.clientResponse !== "CANT_PROCEED") return;
+    if (!v.cantProceedReason) ctx.addIssue({ code: "custom", path: ["cantProceedReason"], message: "Choose why we can't proceed" });
+    if (v.clientFeedback.trim().length < 10) ctx.addIssue({ code: "custom", path: ["clientFeedback"], message: "Explain in a few words why we can't proceed" });
+  });
 
 export const cancelOrderSchema = z.object({ reason: z.string().min(3, "Add a short reason").max(2000) });
 

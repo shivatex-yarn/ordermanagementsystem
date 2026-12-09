@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Field, FormError, selectClass, textareaClass } from "@/components/ui/field";
 import { RequestTypeCards, type RequestKind } from "@/components/ui/request-type-cards";
 import { canCreateEnquiry, canPrice } from "@/lib/roles";
+import { CANT_PROCEED_REASONS } from "@/lib/feedback-options";
 import { feedbackHistory } from "@/lib/feedback-history";
 import { EnquiryStepper } from "@/components/enquiry-stepper";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -109,11 +110,21 @@ function FeedbackForm({ o }: { o: Order }) {
   const [resp, setResp] = useState<string>(o.clientResponse ?? "");
   // Every save is a new entry, so start blank. Earlier entries stay in the history below.
   const [text, setText] = useState("");
+  const [reason, setReason] = useState("");
+  const [localError, setLocalError] = useState<string | null>(null);
+  const cant = resp === "CANT_PROCEED";
+  const options = o.justEnquiry ? [...CLIENT_RESPONSES.slice(0, 2), { value: "CANT_PROCEED", label: "Accepted, can't proceed", hint: "Client agreed, but we can't do it. Closes the enquiry." }, CLIENT_RESPONSES[2]] : CLIENT_RESPONSES;
   return (
-    <form onSubmit={(e) => { e.preventDefault(); if (!resp) return; void run("feedback", { clientResponse: resp, clientFeedback: text }); }} className="space-y-5 p-5">
+    <form onSubmit={(e) => {
+      e.preventDefault(); if (!resp) return;
+      if (cant && !reason) { setLocalError("Choose why we can't proceed"); return; }
+      if (cant && text.trim().length < 10) { setLocalError("Explain in a few words why we can't proceed"); return; }
+      setLocalError(null);
+      void run("feedback", { clientResponse: resp, clientFeedback: text, ...(cant ? { cantProceedReason: reason } : {}) });
+    }} className="space-y-5 p-5">
       <Field label="How did the client respond?">
-        <div className="grid gap-2 sm:grid-cols-3">
-          {CLIENT_RESPONSES.map((r) => (
+        <div className={cn("grid gap-2", options.length === 4 ? "sm:grid-cols-2 lg:grid-cols-4" : "sm:grid-cols-3")}>
+          {options.map((r) => (
             <button type="button" key={r.value} aria-pressed={resp === r.value} onClick={() => setResp(r.value)}
               className={cn("rounded-xl border p-3 text-left transition-colors", resp === r.value ? "border-[var(--app-brand)] bg-[var(--app-brand-tint)]" : "border-[var(--app-line)] bg-white hover:border-[var(--app-brand-line)]")}>
               <span className="block text-sm font-bold text-[var(--app-ink)]">{r.label}</span>
@@ -122,8 +133,18 @@ function FeedbackForm({ o }: { o: Order }) {
           ))}
         </div>
       </Field>
-      <Field label="Client feedback" htmlFor="cf"><textarea id="cf" required className={textareaClass} value={text} onChange={(e) => setText(e.target.value)} placeholder="What did the client say about the price, sample or timing?" /></Field>
-      <FormError message={error ?? (!resp ? null : null)} />
+      {cant ? (
+        <Field label="Why can't we proceed?">
+          <div className="flex flex-wrap gap-2">
+            {CANT_PROCEED_REASONS.map((r) => (
+              <button type="button" key={r} aria-pressed={reason === r} onClick={() => setReason(r)}
+                className={cn("rounded-full border px-3 py-1.5 text-xs font-bold transition-colors", reason === r ? "border-[var(--app-brand)] bg-[var(--app-brand-tint)] text-[var(--app-brand)]" : "border-[var(--app-line)] bg-white text-[var(--app-ink-2)] hover:border-[var(--app-brand-line)]")}>{r}</button>
+            ))}
+          </div>
+        </Field>
+      ) : null}
+      <Field label={cant ? "Details for the team" : "Client feedback"} htmlFor="cf"><textarea id="cf" required className={textareaClass} value={text} onChange={(e) => setText(e.target.value)} placeholder={cant ? "Explain why we can't proceed, so the team and the client record are clear" : "What did the client say about the price, sample or timing?"} /></Field>
+      <FormError message={localError ?? error} />
       <div className="flex justify-end"><Button type="submit" disabled={busy || !resp}>{busy ? "Saving…" : "Save feedback"}</Button></div>
     </form>
   );
@@ -133,6 +154,7 @@ const RESP_STYLE: Record<string, string> = {
   ACCEPTED: "bg-[var(--app-done-bg)] text-[var(--app-done-ink)]",
   NEGOTIATING: "bg-[var(--app-act-bg)] text-[var(--app-act-ink)]",
   DECLINED: "bg-[var(--app-late-bg)] text-[var(--app-late-ink)]",
+  CANT_PROCEED: "bg-[var(--app-surface-sunk)] text-[var(--app-ink-2)]",
 };
 
 /** All client feedback entries, newest first, each with its date and who recorded it. */
@@ -144,7 +166,7 @@ function FeedbackHistory({ o }: { o: Order }) {
       {entries.map((e, i) => (
         <li key={i} className="space-y-1 py-3.5">
           <p className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--app-ink-3)]">
-            <span className={cn("rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide", RESP_STYLE[e.response])}>{e.response === "NEGOTIATING" ? "Negotiating" : e.response === "ACCEPTED" ? "Accepted" : "Declined"}</span>
+            <span className={cn("rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide", RESP_STYLE[e.response])}>{e.response === "NEGOTIATING" ? "Negotiating" : e.response === "ACCEPTED" ? "Accepted" : e.response === "CANT_PROCEED" ? "Accepted, can't proceed" : "Declined"}</span>
             {fmtDateTime(e.at)} · {e.by}
           </p>
           <p className="whitespace-pre-wrap text-sm text-[var(--app-ink)]">{e.text || "No note."}</p>
@@ -306,7 +328,7 @@ export default function EnquiryPage({ params }: { params: Promise<{ id: string }
 
   let next: React.ReactNode = null;
   if (o.status === "CANCELLED") next = <NextStep tone="info" eyebrow="Cancelled" title="This enquiry was cancelled" description={o.cancellationReason ?? undefined} />;
-  else if (o.status === "CLOSED") next = <NextStep tone="done" eyebrow="Closed" title={`Client ${o.clientResponse === "ACCEPTED" ? "accepted" : "declined"}`} description={sales ? "Nothing more to do. You can still correct pricing, remarks or feedback below." : "Nothing more to do on this enquiry."} />;
+  else if (o.status === "CLOSED") next = <NextStep tone="done" eyebrow="Closed" title={o.clientResponse === "CANT_PROCEED" ? "Client accepted, but we can't proceed" : `Client ${o.clientResponse === "ACCEPTED" ? "accepted" : "declined"}`} description={sales ? "Nothing more to do. You can still correct pricing, remarks or feedback below." : "Nothing more to do on this enquiry."} />;
   else if (o.status === "PLACED" && o.justEnquiry) next = sales
     ? <NextStep tone="wait" eyebrow="Waiting for the client" title="Record the client's feedback when you hear back" description="This is an enquiry only, so there is no pricing step. Accepting or declining closes it." />
     : <NextStep tone="wait" eyebrow="Waiting" title="Waiting on the client" description="Feedback will appear here." />;

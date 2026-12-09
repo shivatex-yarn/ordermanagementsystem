@@ -16,7 +16,7 @@ export type ExportRow = {
 export type ExportMeta = { generatedBy: string; filters: string[]; byDivision?: boolean };
 
 export const STATUS: Record<string, string> = { PLACED: "Needs pricing", PRICED: "Waiting for client", CLOSED: "Closed", CANCELLED: "Cancelled" };
-export const RESP: Record<string, string> = { ACCEPTED: "Accepted", NEGOTIATING: "Negotiating", DECLINED: "Declined" };
+export const RESP: Record<string, string> = { ACCEPTED: "Accepted", NEGOTIATING: "Negotiating", DECLINED: "Declined", CANT_PROCEED: "Accepted, can't proceed" };
 const INDIGO = "4F46E5";
 const HEAD_FILL = "FF312E81"; // deep indigo for table headers
 
