@@ -7,6 +7,7 @@ import path from "node:path";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import { APP_NAME, COMPANY_NAME } from "@/lib/branding";
+import { RESPONSE_LABEL, type FeedbackItem, type FeedbackResponse } from "@/lib/feedback-report";
 
 export type Tone = "good" | "grey" | "wait" | "warn";
 export type WeeklyRow = {
@@ -26,16 +27,14 @@ export type WeeklySection = {
   byDivision: { name: string; count: number }[];
   attention: string[];
 };
-/** An enquiry-only request the client accepted but we couldn't take forward, with why. */
-export type CantProceedItem = { orderNumber: string; client: string; division: string; at: Date; reason: string; details: string };
 export type WeeklyData = {
   start: Date;
   /** Last day shown (Sunday), not the exclusive end. */
   endDay: Date;
   generatedAt: Date;
   sections: WeeklySection[];
-  /** Accepted by the client but we can't proceed, last 15 days. Shown as its own block. */
-  cantProceed?: CantProceedItem[];
+  /** Client feedback of the last 15 days, with remarks and who recorded each one. */
+  feedback?: FeedbackItem[];
 };
 
 type RGB = [number, number, number];
@@ -275,11 +274,29 @@ export function renderWeeklyEmail(data: WeeklyData, fileName: string): { subject
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:13px;color:#344054;border-collapse:collapse;">
 <tr style="color:#667085;font-size:11px;text-transform:uppercase;letter-spacing:.08em;"><td style="padding:6px 0;">Person</td><td align="center">Priced</td><td align="center">Samples</td><td align="center">Enquiry only</td><td align="center">Accepted</td><td align="center">Declined</td><td align="center">Negotiating</td></tr>${rows}</table>${attn}</td></tr>`;
   };
-  const cp = data.cantProceed ?? [];
-  const cantHtml = `<tr><td style="padding:22px 28px 0;"><div style="background:#fff1f2;border:1px solid #fecdd3;border-radius:12px;padding:16px 18px;">
-<div style="font-size:15px;font-weight:800;color:#9f1239;">Client accepted, but we can't proceed <span style="font-weight:600;color:#be123c;">(last 15 days: ${cp.length})</span></div>
-${cp.length ? cp.map((c) => `<div style="margin-top:12px;padding-top:12px;border-top:1px solid #fecdd3;font-size:13px;line-height:1.6;color:#344054;"><b style="color:#101828;">${esc(c.orderNumber)} · ${esc(c.client)}</b> <span style="color:#667085;">${esc(c.division)} · ${esc(dShort(c.at))}</span><br><span style="display:inline-block;margin:4px 0;padding:2px 10px;border-radius:999px;background:#ffe4e6;color:#9f1239;font-size:11px;font-weight:700;">${esc(c.reason)}</span><br><span style="white-space:pre-wrap;">${esc(c.details)}</span></div>`).join("") : `<div style="margin-top:8px;font-size:13px;color:#667085;">None in the last 15 days.</div>`}
-</div></td></tr>`;
+  const fb = data.feedback ?? [];
+  const MAX_FB = 40;
+  const tone: Record<FeedbackResponse, { bg: string; fg: string }> = {
+    CANT_PROCEED: { bg: "#ffe4e6", fg: "#9f1239" }, ACCEPTED: { bg: "#e9f7f4", fg: "#0b6b5d" }, NEGOTIATING: { bg: "#fdf3e3", fg: "#8a5200" }, DECLINED: { bg: "#f2f4f7", fg: "#475467" },
+  };
+  const fbCard = (c: FeedbackItem) => `<div style="margin-top:12px;padding-top:12px;border-top:1px solid #e6e8f2;font-size:13px;line-height:1.6;color:#344054;"><b style="color:#101828;">${esc(c.orderNumber)} · ${esc(c.client)}</b> <span style="color:#667085;">${esc(c.division)} · ${esc(dShort(c.at))}</span><br><span style="display:inline-block;margin:4px 6px 4px 0;padding:2px 10px;border-radius:999px;background:${tone[c.response].bg};color:${tone[c.response].fg};font-size:11px;font-weight:700;">${esc(RESPONSE_LABEL[c.response])}</span>${c.reason ? `<span style="display:inline-block;margin:4px 0;padding:2px 10px;border-radius:999px;background:#ffe4e6;color:#9f1239;font-size:11px;font-weight:700;">${esc(c.reason)}</span>` : ""}<br><span style="white-space:pre-wrap;">${esc(c.details || "No remarks.")}</span><br><span style="font-size:12px;color:#667085;">Remarks by ${esc(c.by)}</span></div>`;
+  const count = (r: FeedbackResponse) => fb.filter((x) => x.response === r).length;
+  const cantItems = fb.filter((x) => x.response === "CANT_PROCEED");
+  const otherItems = fb.filter((x) => x.response !== "CANT_PROCEED");
+  const chip = (label: string, n: number, t: { bg: string; fg: string }) => `<span style="display:inline-block;margin:0 6px 6px 0;padding:3px 11px;border-radius:999px;background:${t.bg};color:${t.fg};font-size:12px;font-weight:700;">${esc(label)} ${n}</span>`;
+  const cantHtml = `<tr><td style="padding:22px 28px 0;"><div style="background:#f7f8fc;border:1px solid #e6e8f2;border-radius:12px;padding:16px 18px;">
+<div style="font-size:15px;font-weight:800;color:#101828;">Client feedback <span style="font-weight:600;color:#667085;">(last 15 days: ${fb.length})</span></div>
+<div style="margin-top:10px;">${(["ACCEPTED", "NEGOTIATING", "DECLINED", "CANT_PROCEED"] as FeedbackResponse[]).map((r) => chip(RESPONSE_LABEL[r], count(r), tone[r])).join("")}</div>
+${fb.length ? "" : `<div style="margin-top:4px;font-size:13px;color:#667085;">No client feedback in the last 15 days.</div>`}
+</div></td></tr>
+${cantItems.length ? `<tr><td style="padding:14px 28px 0;"><div style="background:#fff1f2;border:1px solid #fecdd3;border-radius:12px;padding:16px 18px;">
+<div style="font-size:15px;font-weight:800;color:#9f1239;">Client accepted, but we can't proceed <span style="font-weight:600;color:#be123c;">(${cantItems.length})</span></div>
+${cantItems.slice(0, MAX_FB).map(fbCard).join("")}${cantItems.length > MAX_FB ? `<div style="margin-top:10px;font-size:12px;color:#be123c;">and ${cantItems.length - MAX_FB} more in the dashboard.</div>` : ""}
+</div></td></tr>` : ""}
+${otherItems.length ? `<tr><td style="padding:14px 28px 0;"><div style="background:#ffffff;border:1px solid #e6e8f2;border-radius:12px;padding:16px 18px;">
+<div style="font-size:15px;font-weight:800;color:#101828;">Other client responses <span style="font-weight:600;color:#667085;">(${otherItems.length})</span></div>
+${otherItems.slice(0, MAX_FB).map(fbCard).join("")}${otherItems.length > MAX_FB ? `<div style="margin-top:10px;font-size:12px;color:#667085;">and ${otherItems.length - MAX_FB} more in the dashboard.</div>` : ""}
+</div></td></tr>` : ""}`;
   const sectionsHtml = data.sections.map(block).join("") + cantHtml;
   const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${esc(subject)}</title></head>
@@ -309,8 +326,8 @@ ${sectionsHtml}
       ...sec.people.map((p) => { const c = countsOf(p.rows); return `${p.name}: ${c.priced} priced, ${c.samples} samples, ${c.justEnquiries} enquiry only, ${c.accepted} accepted, ${c.declined} declined, ${c.negotiating} negotiating`; }),
       ...(sec.attention.length ? ["Needs attention:", ...sec.attention.map((a) => `- ${a}`)] : []),
     ]),
-    "", `CLIENT ACCEPTED, BUT WE CAN'T PROCEED (last 15 days: ${cp.length})`,
-    ...(cp.length ? cp.map((c) => `${c.orderNumber} · ${c.client} (${c.division}, ${dShort(c.at)}) - ${c.reason}: ${c.details}`) : ["None."]),
+    "", `CLIENT FEEDBACK (last 15 days: ${fb.length})`,
+    ...(fb.length ? fb.map((c) => `${c.orderNumber} · ${c.client} (${c.division}, ${dShort(c.at)}) - ${RESPONSE_LABEL[c.response]}${c.reason ? ` (${c.reason})` : ""}: ${c.details || "No remarks."} [by ${c.by}]`) : ["None."]),
     "", "WHAT THE NUMBERS MEAN", ...GLOSSARY.map(([k, v]) => `${k}: ${v}`),
     "", `Full report attached: ${fileName}`,
   ].join("\n");
