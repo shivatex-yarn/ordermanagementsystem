@@ -9,7 +9,7 @@ export async function GET(req: Request) {
   const auth = await withRole(["MANAGING_DIRECTOR", "ACCOUNTS", "SUPER_ADMIN"]);
   if (auth.response) return auth.response;
   const sp = new URL(req.url).searchParams;
-  const [byStatus, byDivision, divisions, recent, feedback, samples, justEnquiries] = await Promise.all([
+  const [byStatus, byDivision, divisions, recent, feedback, samples, justEnquiries, cantProceed] = await Promise.all([
     prisma.order.groupBy({ by: ["status"], _count: { _all: true } }),
     prisma.order.groupBy({ by: ["divisionId"], _count: { _all: true } }),
     prisma.division.findMany({ select: { id: true, name: true } }),
@@ -22,6 +22,7 @@ export async function GET(req: Request) {
     }),
     prisma.order.count({ where: { isSample: true } }),
     prisma.order.count({ where: { justEnquiry: true } }),
+    prisma.order.count({ where: { clientResponse: "CANT_PROCEED" } }),
   ]);
   const names = new Map(divisions.map((d) => [d.id, d.name]));
   return NextResponse.json({
@@ -29,6 +30,7 @@ export async function GET(req: Request) {
     byDivision: byDivision.map((d) => ({ name: names.get(d.divisionId) ?? "Unknown", count: d._count._all })).sort((a, b) => b.count - a.count),
     samples,
     justEnquiries,
+    cantProceed,
     recent,
     feedback,
     analytics: await computeAnalytics({}, { days: Number(sp.get("days")) || 30, divisionId: Number(sp.get("divisionId")) || undefined, from: sp.get("from") || undefined, to: sp.get("to") || undefined }),
