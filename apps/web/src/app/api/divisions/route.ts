@@ -1,14 +1,17 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { logAudit, notify, salesInDivision, superAdminIds } from "@/lib/activity";
-import { withAuth, withRole } from "@/lib/with-auth";
+import { accessibleDivisionIds, withAuth, withRole } from "@/lib/with-auth";
 import { divisionCreateSchema } from "@/lib/validation";
 
 /** Everyone signed in sees the division list (needed to request access). */
 export async function GET() {
   const auth = await withAuth();
   if (auth.response) return auth.response;
+  // A Division head never learns anything about other divisions, not even their counts.
+  const mine = auth.payload.role === "HEAD" ? await accessibleDivisionIds(auth.payload) : null;
   const divisions = await prisma.division.findMany({
+    where: mine ? { id: { in: mine } } : undefined,
     orderBy: { name: "asc" },
     select: { id: true, name: true, active: true, _count: { select: { orders: true, users: true } } },
   });

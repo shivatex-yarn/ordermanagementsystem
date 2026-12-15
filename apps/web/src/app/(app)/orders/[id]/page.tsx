@@ -420,7 +420,7 @@ export default function EnquiryPage({ params }: { params: Promise<{ id: string }
             </Button>
           ) : null}
           {user?.role === "SUPER_ADMIN" ? <DeleteBox o={o} /> : null}
-          {!finished && user && user.role !== "MANAGING_DIRECTOR" && user.role !== "ACCOUNTS" ? <CancelBox o={o} /> : null}
+          {!finished && user && user.role !== "MANAGING_DIRECTOR" && user.role !== "ACCOUNTS" && user.role !== "HEAD" ? <CancelBox o={o} /> : null}
         </div>
       </div>
     </>

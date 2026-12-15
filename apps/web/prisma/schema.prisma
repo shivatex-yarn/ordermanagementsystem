@@ -18,6 +18,7 @@ enum Role {
   ACCOUNTS
   MARKETING
   SALES
+  HEAD
 }
 
 /// PLACED  → logged by Marketing, waiting for Sales pricing

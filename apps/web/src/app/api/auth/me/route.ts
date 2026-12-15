@@ -4,6 +4,7 @@ import { runDailyReminderJobs } from "@/lib/inactivity-reminder";
 import { runWeeklyReportIfDue } from "@/lib/weekly-report";
 import { prisma } from "@/lib/db";
 import { withAuth } from "@/lib/with-auth";
+import { isDivisionScoped } from "@/lib/roles";
 
 export async function GET() {
   try {
@@ -35,7 +36,7 @@ export async function GET() {
     after(() => runInactivityCheckIfDue()); // daily 10:30 IST check, runs once, after the response
     after(() => runWeeklyReportIfDue()); // Monday 10:00 IST weekly report, sent once
     const { divisions, ...rest } = user;
-    const list = rest.role !== "MARKETING" && rest.role !== "SALES"
+    const list = !isDivisionScoped(rest.role)
       ? await prisma.division.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { name: "asc" } })
       : divisions.map((d) => d.division);
     return NextResponse.json({ user: { ...rest, divisions: list } });

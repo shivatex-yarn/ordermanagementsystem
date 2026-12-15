@@ -8,7 +8,7 @@ export interface User {
   email: string;
   employeeCode: string | null;
   phone: string | null;
-  role: "SUPER_ADMIN" | "MANAGING_DIRECTOR" | "ACCOUNTS" | "MARKETING" | "SALES";
+  role: "SUPER_ADMIN" | "MANAGING_DIRECTOR" | "ACCOUNTS" | "MARKETING" | "SALES" | "HEAD";
   divisions: { id: number; name: string }[];
 }
 

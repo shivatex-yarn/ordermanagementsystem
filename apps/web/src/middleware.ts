@@ -31,6 +31,13 @@ export async function middleware(request: NextRequest) {
   if (adminPaths.some((p) => pathname === p || pathname.startsWith(p + "/")) && role !== "SUPER_ADMIN") {
     return NextResponse.redirect(new URL("/orders", request.url));
   }
+  // A Division head has their own dashboard and no Divisions page.
+  if (role === "HEAD" && ["/dashboard", "/divisions"].some((p) => pathname === p || pathname.startsWith(p + "/"))) {
+    return NextResponse.redirect(new URL("/head", request.url));
+  }
+  if (role !== "HEAD" && (pathname === "/my-team" || pathname.startsWith("/my-team/"))) {
+    return NextResponse.redirect(new URL("/", request.url));
+  }
   return NextResponse.next();
 }
 

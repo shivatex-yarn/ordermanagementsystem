@@ -1,16 +1,16 @@
 import { loadFeedback } from "@/lib/feedback-report";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { withRole } from "@/lib/with-auth";
+import { accessibleDivisionIds, withRole } from "@/lib/with-auth";
 
 const TZ = "Asia/Kolkata";
 const dayKey = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: TZ });
 const r1 = (n: number) => Math.round(n * 10) / 10;
 const DAY = 864e5;
 
-/** Executive roll-up for the Managing director. Filters: days, from, to, divisionId, organizationId. Compares with the previous equal period. */
+/** Executive roll-up for the Managing director, and for a Division head limited to their divisions. Filters: days, from, to, divisionId, organizationId. Compares with the previous equal period. */
 export async function GET(req: Request) {
-  const auth = await withRole(["MANAGING_DIRECTOR", "SUPER_ADMIN"]);
+  const auth = await withRole(["MANAGING_DIRECTOR", "SUPER_ADMIN", "HEAD"]);
   if (auth.response) return auth.response;
   const sp = new URL(req.url).searchParams;
   const ok = (v: string | null) => (v && !Number.isNaN(new Date(v).getTime()) ? v : undefined);
@@ -22,14 +22,18 @@ export async function GET(req: Request) {
   const span = end.getTime() - start.getTime();
   const days = Math.max(1, Math.round(span / DAY));
   const prevStart = new Date(start.getTime() - span);
-  const divisionId = Number(sp.get("divisionId")) || undefined;
+  // A Division head only ever sees the divisions mapped to them; null means every division.
+  const allowed = auth.payload.role === "HEAD" ? await accessibleDivisionIds(auth.payload) : null;
+  const asked = Number(sp.get("divisionId")) || undefined;
+  if (allowed && asked && !allowed.includes(asked)) return NextResponse.json({ error: "You don't have access to that division" }, { status: 403 });
+  const division = asked ? asked : allowed ? { in: allowed } : undefined;
   const organizationId = Number(sp.get("organizationId")) || undefined;
   const sixMonthsAgo = new Date(Date.now() - 183 * DAY);
 
-  const orderScope = { ...(divisionId ? { divisionId } : {}), ...(organizationId ? { createdBy: { organizationId } } : {}) };
+  const orderScope = { ...(division ? { divisionId: division } : {}), ...(organizationId ? { createdBy: { organizationId } } : {}) };
   // Independent queries run together instead of one after another.
   const [rowsAll, feedbackRaw, events] = await Promise.all([prisma.order.findMany({
-    where: { enquiryDate: { gte: new Date(Math.min(prevStart.getTime(), sixMonthsAgo.getTime())) }, ...(divisionId ? { divisionId } : {}), ...(organizationId ? { createdBy: { organizationId } } : {}) },
+    where: { enquiryDate: { gte: new Date(Math.min(prevStart.getTime(), sixMonthsAgo.getTime())) }, ...orderScope },
     take: 8000,
     select: {
       id: true, orderNumber: true, status: true, enquiryDate: true, createdAt: true, customerName: true, companyName: true, isSample: true,
@@ -140,11 +144,13 @@ export async function GET(req: Request) {
   });
   const topClients = [...cl.values()].sort((a, b) => b.count - a.count).slice(0, 5);
 
-  // Needs attention
-  const attention = [
+  // Needs attention (counts cover everything; the list shows the six oldest)
+  const attentionAll = [
     ...open.filter((r) => r.status === "PLACED" && now - r.enquiryDate.getTime() > 3 * DAY).map((r) => ({ id: r.id, orderNumber: r.orderNumber, client: r.companyName || r.customerName, division: r.division.name, kind: "No price yet" as const, days: Math.floor((now - r.enquiryDate.getTime()) / DAY) })),
     ...open.filter((r) => r.status === "PRICED" && r.pricedAt && now - r.pricedAt.getTime() > 10 * DAY).map((r) => ({ id: r.id, orderNumber: r.orderNumber, client: r.companyName || r.customerName, division: r.division.name, kind: "Client silent" as const, days: Math.floor((now - r.pricedAt!.getTime()) / DAY) })),
-  ].sort((a, b) => b.days - a.days).slice(0, 6);
+  ].sort((a, b) => b.days - a.days);
+  const attention = attentionAll.slice(0, 6);
+  const attentionCounts = { noPrice: attentionAll.filter((a) => a.kind === "No price yet").length, silent: attentionAll.filter((a) => a.kind === "Client silent").length };
 
   // Every client response in the period, with the remarks and who recorded them.
   const feedback = feedbackRaw.map((f) => ({ ...f, at: f.at.toISOString() }));
@@ -154,7 +160,7 @@ export async function GET(req: Request) {
     days, comparedWith: { from: dayKey(prevStart), to: dayKey(new Date(start.getTime() - 1)) },
     current: c, previous: p, trend,
     funnel: [{ label: "Logged", value: c.logged }, { label: "Priced", value: c.priced }, { label: "Client replied", value: c.replied }, { label: "Accepted", value: c.accepted }],
-    divisions, ageing, months, team, topClients, attention, feedback,
+    divisions, ageing, months, team, topClients, attention, attentionCounts, feedback,
     openBook: { needsPricing: open.filter((r) => r.status === "PLACED").length, waiting: open.filter((r) => r.status === "PRICED").length },
     samples: { requested: c.samples, sent: sampleSent.length, avgDaysToSend: sampleSent.length ? r1(sampleSent.reduce((a, r) => a + (r.sampleSentAt!.getTime() - r.enquiryDate.getTime()) / DAY, 0) / sampleSent.length) : null },
     activity: events.map((e) => ({ id: e.id, title: e.title, detail: e.detail, at: e.createdAt, actor: e.actor?.name ?? "System", orderId: e.order.id, orderNumber: e.order.orderNumber, client: e.order.companyName || e.order.customerName })),

@@ -5,7 +5,7 @@ import { logAudit, notify, salesInDivision, superAdminIds } from "@/lib/activity
 import { withRole } from "@/lib/with-auth";
 import { adminCreateUserSchema } from "@/lib/validation";
 import { sendEmail } from "@/lib/email";
-import { roleLabel } from "@/lib/roles";
+import { isDivisionScoped, roleLabel } from "@/lib/roles";
 import { COMPANY_NAME } from "@/lib/branding";
 
 const select = {
@@ -61,7 +61,7 @@ export async function POST(req: Request) {
       role: d.role,
       organizationId: d.organizationId ?? null,
       passwordHash: await bcrypt.hash(d.password, 10),
-      divisions: { create: (d.role === "MARKETING" || d.role === "SALES" ? d.divisionIds : []).map((divisionId) => ({ divisionId })) },
+      divisions: { create: (isDivisionScoped(d.role) ? d.divisionIds : []).map((divisionId) => ({ divisionId })) },
     },
     select,
   });
@@ -71,6 +71,6 @@ export async function POST(req: Request) {
     html: `<p>Hi ${d.name},</p><p>${COMPANY_NAME} has added you to the enquiry system as <b>${roleLabel(d.role)}</b>. Sign in with this email and the password your admin shared with you.</p>`,
     text: `Hi ${d.name}, you have been added to the ${COMPANY_NAME} enquiry system. Sign in with this email and the password your admin shared.`,
   }).catch(() => undefined);
-  await logAudit({ actor: auth.payload, action: "TEAM_MEMBER_ADDED", category: "TEAM", entityType: "User", entityId: user.id, entityLabel: user.name, detail: `${d.role}${d.divisionIds.length ? " · " + d.divisionIds.length + " divisions" : ""}`, req });
+  await logAudit({ actor: auth.payload, action: "TEAM_MEMBER_ADDED", category: "TEAM", entityType: "User", entityId: user.id, entityLabel: user.name, detail: `${roleLabel(d.role)}${d.divisionIds.length ? " · " + d.divisionIds.length + " divisions" : ""}`, req });
   return NextResponse.json(shape(user), { status: 201 });
 }
