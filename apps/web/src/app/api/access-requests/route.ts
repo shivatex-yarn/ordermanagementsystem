@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { logAudit, notify, salesInDivision, superAdminIds } from "@/lib/activity";
 import { withAuth } from "@/lib/with-auth";
+import { isDivisionScoped } from "@/lib/roles";
 import { accessRequestSchema } from "@/lib/validation";
 
 const include = {
@@ -24,11 +25,11 @@ export async function GET() {
   return NextResponse.json({ requests });
 }
 
-/** Marketing / Sales ask for another division. */
+/** Marketing / Sales / Head ask for another division. */
 export async function POST(req: Request) {
   const auth = await withAuth();
   if (auth.response) return auth.response;
-  if (auth.payload.role !== "MARKETING" && auth.payload.role !== "SALES") {
+  if (!isDivisionScoped(auth.payload.role)) {
     return NextResponse.json({ error: "You already see every division" }, { status: 400 });
   }
   const parsed = accessRequestSchema.safeParse(await req.json().catch(() => null));

@@ -5,7 +5,7 @@ import { logAudit, notify, salesInDivision, superAdminIds } from "@/lib/activity
 import { withRole } from "@/lib/with-auth";
 import { adminCreateUserSchema } from "@/lib/validation";
 import { sendEmail } from "@/lib/email";
-import { roleLabel } from "@/lib/roles";
+import { isDivisionScoped, roleLabel } from "@/lib/roles";
 import { COMPANY_NAME } from "@/lib/branding";
 
 const select = {
@@ -61,7 +61,7 @@ export async function POST(req: Request) {
       role: d.role,
       organizationId: d.organizationId ?? null,
       passwordHash: await bcrypt.hash(d.password, 10),
-      divisions: { create: (d.role === "MARKETING" || d.role === "SALES" ? d.divisionIds : []).map((divisionId) => ({ divisionId })) },
+      divisions: { create: (isDivisionScoped(d.role) ? d.divisionIds : []).map((divisionId) => ({ divisionId })) },
     },
     select,
   });

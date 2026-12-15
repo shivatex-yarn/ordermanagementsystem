@@ -5,7 +5,7 @@ import { logAudit, notify, salesInDivision, superAdminIds } from "@/lib/activity
 import { sendEnquiryCreatedEmails } from "@/lib/email-enquiry";
 import { withAuth, accessibleDivisionIds } from "@/lib/with-auth";
 import { createOrderSchema } from "@/lib/validation";
-import { canCreateEnquiry } from "@/lib/roles";
+import { canCreateEnquiry, seesClientFeedback } from "@/lib/roles";
 import { createOrderRow, orderListSelect } from "@/lib/orders";
 import { buildOrderWhere } from "@/lib/order-filters";
 import { appendTimeline } from "@/lib/timeline";
@@ -31,9 +31,9 @@ export async function GET(req: Request) {
   ]);
   const byStatus = Object.fromEntries(counts.map((c) => [c.status, c._count._all]));
 
-  // MD only: the latest client feedback on each row, with its reason and who recorded it.
+  // MD and Division head only: the latest client feedback on each row, with its reason and who recorded it.
   let rows: (typeof orders[number] & { feedback?: { reason: string | null; text: string; by: string; at: string | null } | null })[] = orders;
-  if (auth.payload.role === "MANAGING_DIRECTOR" && orders.length) {
+  if (seesClientFeedback(auth.payload.role) && orders.length) {
     const saved = new Map((await prisma.order.findMany({ where: { id: { in: orders.map((o) => o.id) } }, select: { id: true, clientFeedback: true, clientFeedbackAt: true } })).map((r) => [r.id, r]));
     const events = await prisma.enquiryTimelineEvent.findMany({
       where: { orderId: { in: orders.map((o) => o.id) }, type: { in: ["CLIENT_FEEDBACK", "ENQUIRY_CLOSED"] } },

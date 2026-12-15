@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, Plus, Search, Upload, UserPlus, X } from "lucide-react";
 import { api } from "@/lib/format";
-import { ASSIGNABLE_ROLES, roleLabel } from "@/lib/roles";
+import { ASSIGNABLE_ROLES, isDivisionScoped, roleLabel } from "@/lib/roles";
 import { PageHeader, Panel, PanelHeader, PanelSkeleton, EmptyState } from "@/components/ui/panel";
 import { NextStep } from "@/components/ui/guidance";
 import { Input } from "@/components/ui/input";
@@ -39,7 +39,7 @@ function PersonForm({ person, divisions, organizations, onDone }: { person?: Per
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF((p) => ({ ...p, [k]: e.target.value }));
-  const needsDivisions = f.role === "MARKETING" || f.role === "SALES";
+  const needsDivisions = isDivisionScoped(f.role);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -79,7 +79,7 @@ function PersonForm({ person, divisions, organizations, onDone }: { person?: Per
         </Field>
       </div>
       {needsDivisions ? (
-        <Field label="Divisions they can work in" hint="They only see and log enquiries for these divisions.">
+        <Field label={f.role === "HEAD" ? "Divisions they head" : "Divisions they can work in"} hint={f.role === "HEAD" ? "They see every enquiry in these divisions, read-only, with client feedback." : "They only see and log enquiries for these divisions."}>
           <DivisionPicker all={divisions} value={divs} onChange={setDivs} />
         </Field>
       ) : <p className="text-xs text-[var(--app-ink-3)]">This role sees every division, read-only.</p>}
@@ -176,7 +176,7 @@ function BulkUpload({ divisions, onDone }: { divisions: Division[]; onDone: () =
         <p className="text-sm font-bold text-[var(--app-ink)]">Add many people at once</p>
         <ol className="mt-1 list-decimal space-y-0.5 pl-5 text-xs text-[var(--app-ink-3)]">
           <li>Download the template and fill one person per row.</li>
-          <li>Role is Marketing, Sales, Managing director or Accounts. Divisions are separated by semicolons (only for Marketing and Sales).</li>
+          <li>Role is Marketing, Sales, Managing director, Accounts or Division head. Divisions are separated by semicolons (only for Marketing, Sales and Division head).</li>
           <li>Save as CSV and upload it here.</li>
         </ol>
       </div>
@@ -243,7 +243,7 @@ export default function TeamPage() {
   const curPage = Math.min(page, pageCount);
   const pagedUsers = users.slice((curPage - 1) * PAGE_SIZE, curPage * PAGE_SIZE);
   const active = allUsers.filter((u) => u.active);
-  const unmapped = active.filter((u) => (u.role === "MARKETING" || u.role === "SALES") && u.divisions.length === 0);
+  const unmapped = active.filter((u) => isDivisionScoped(u.role) && u.divisions.length === 0);
 
   const [confirmId, setConfirmId] = useState<number | null>(null);
   const [rowError, setRowError] = useState<string | null>(null);
@@ -294,7 +294,7 @@ export default function TeamPage() {
       ) : null}
 
       <Panel>
-        <PanelHeader title={`${active.length} active`} caption={`${allUsers.length} people in total. Marketing logs enquiries and adds pricing and feedback.`} />
+        <PanelHeader title={`${active.length} active`} caption={`${allUsers.length} people in total. Marketing logs enquiries and adds pricing and feedback. A Division head sees their divisions, read-only.`} />
         <div className="flex flex-wrap items-center gap-2 border-b border-[var(--app-line-soft)] p-4">
           <div className="relative min-w-[14rem] flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--app-ink-3)]" aria-hidden />
@@ -332,7 +332,7 @@ export default function TeamPage() {
                       <p className="text-xs text-[var(--app-ink-3)]">{p.employeeCode ? <span className="font-semibold text-[var(--app-ink-2)]">{p.employeeCode} · </span> : null}{p.email}{p.phone ? ` · ${p.phone}` : ""}{p.organization ? ` · ${p.organization.name}` : ""}</p>
                     </div>
                     <div className="flex min-w-[8rem] flex-1 flex-wrap gap-1.5">
-                      {(p.role === "MARKETING" || p.role === "SALES") ? (p.divisions.length ? p.divisions.map((d) => <span key={d.id} className="rounded-full bg-[var(--app-brand-tint)] px-2.5 py-1 text-[11px] font-semibold text-[var(--app-brand)]">{d.name}</span>) : <span className="text-xs font-semibold text-[var(--app-act-ink)]">No division yet</span>) : p.role === "SUPER_ADMIN" ? null : <span className="text-xs text-[var(--app-ink-3)]">All divisions, read-only</span>}
+                      {isDivisionScoped(p.role) ? (p.divisions.length ? p.divisions.map((d) => <span key={d.id} className="rounded-full bg-[var(--app-brand-tint)] px-2.5 py-1 text-[11px] font-semibold text-[var(--app-brand)]">{d.name}</span>) : <span className="text-xs font-semibold text-[var(--app-act-ink)]">No division yet</span>) : p.role === "SUPER_ADMIN" ? null : <span className="text-xs text-[var(--app-ink-3)]">All divisions, read-only</span>}
                     </div>
                     {p.role !== "SUPER_ADMIN" ? (
                       confirmId === p.id ? (

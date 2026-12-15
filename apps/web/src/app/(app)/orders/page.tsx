@@ -12,7 +12,7 @@ import { NextStep } from "@/components/ui/guidance";
 import { StatusPill } from "@/components/ui/status-pill";
 import { buttonVariants } from "@/components/ui/button";
 import { selectClass } from "@/components/ui/field";
-import { canCreateEnquiry } from "@/lib/roles";
+import { canCreateEnquiry, isDivisionScoped, seesClientFeedback } from "@/lib/roles";
 import { ExportMenu } from "@/components/export-menu";
 import { Eye } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -90,8 +90,8 @@ function List() {
   const canFilterOrg = role === "SUPER_ADMIN" || role === "MANAGING_DIRECTOR" || role === "ACCOUNTS";
   const { data: og } = useQuery({ queryKey: ["organizations"], queryFn: () => api<{ organizations: { id: number; name: string }[] }>("/api/organizations"), enabled: canFilterOrg, staleTime: 60_000 });
   const organizations = og?.organizations ?? [];
-  const viewer = role === "ACCOUNTS" || role === "MANAGING_DIRECTOR";
-  const isMd = role === "MANAGING_DIRECTOR";
+  const viewer = role === "ACCOUNTS" || role === "MANAGING_DIRECTOR" || role === "HEAD";
+  const isMd = seesClientFeedback(role);
 
   let next: React.ReactNode = null;
   if (user && data) {
@@ -107,6 +107,8 @@ function List() {
           <NextStep title="Log the next client enquiry" description="Enter the client, pick the division and say whether it's a sample." actionLabel="New enquiry" actionHref="/orders/new" />
         )
       );
+    } else if (role === "HEAD" && divisions.length === 0) {
+      next = <NextStep tone="wait" title="You aren't mapped to a division yet" description="Ask the admin to map the divisions you head, or request access. Their enquiries will show up here." actionLabel="Request division access" actionHref="/divisions" />;
     } else if (role === "SALES") {
       next = counts.PLACED ? (
         <NextStep title={`${counts.PLACED} enquiries need your pricing`} description="Open one, add the price, then record the sample and client feedback as they happen." actionLabel="Show them" onAction={() => { setStatus("PLACED"); setPage(1); }} />
@@ -120,7 +122,7 @@ function List() {
 
   return (
     <>
-      <PageHeader title="Enquiries" description={total ? `${total} enquiries across ${role === "MARKETING" || role === "SALES" ? "your divisions" : "all divisions"}.${viewer ? " Read-only." : ""}` : "Every client enquiry, from first call to feedback."}>
+      <PageHeader title="Enquiries" description={total ? `${total} enquiries across ${isDivisionScoped(role) ? "your divisions" : "all divisions"}.${viewer ? " Read-only." : ""}` : "Every client enquiry, from first call to feedback."}>
         {user ? <ExportMenu query={exportQuery} generatedBy={user.name} filters={[
           ...(status ? [`Status: ${TABS.find((t) => t.key === status)?.label}`] : []),
           ...(division ? [`Division: ${divisions.find((d) => String(d.id) === division)?.name ?? division}`] : []),

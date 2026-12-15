@@ -4,7 +4,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { logAudit } from "@/lib/activity";
 import { withRole } from "@/lib/with-auth";
-import { ASSIGNABLE_ROLES } from "@/lib/roles";
+import { ASSIGNABLE_ROLES, isDivisionScoped } from "@/lib/roles";
 
 const MAX_ROWS = 200;
 
@@ -67,10 +67,10 @@ export async function POST(req: Request) {
     if (code && takenCodes.has(code.toLowerCase())) { fail(`Employee code ${code} is already used`); continue; }
     if (r.password.length < 8) { fail("Password must be at least 8 characters"); continue; }
     const role = roleByText.get(r.role.trim().toLowerCase() || "marketing");
-    if (!role) { fail(`Role "${r.role}" isn't valid. Use Marketing, Sales, Managing director or Accounts`); continue; }
+    if (!role) { fail(`Role "${r.role}" isn't valid. Use Marketing, Sales, Managing director, Accounts or Division head`); continue; }
 
     let divisionIds: number[] = [];
-    if (role === "MARKETING" || role === "SALES") {
+    if (isDivisionScoped(role)) {
       const names = r.divisions.split(/[;,|]/).map((s) => s.trim()).filter(Boolean);
       const unknown = names.filter((n) => !divByName.has(n.toLowerCase()));
       if (unknown.length) { fail(`Unknown division: ${unknown.join(", ")}`); continue; }
@@ -84,7 +84,7 @@ export async function POST(req: Request) {
           email,
           employeeCode: code || null,
           phone: r.phone.trim() || null,
-          role: role as "MARKETING" | "SALES" | "MANAGING_DIRECTOR" | "ACCOUNTS",
+          role: role as "MARKETING" | "SALES" | "MANAGING_DIRECTOR" | "ACCOUNTS" | "HEAD",
           passwordHash: await bcrypt.hash(r.password, 10),
           divisions: { create: divisionIds.map((divisionId) => ({ divisionId })) },
         },

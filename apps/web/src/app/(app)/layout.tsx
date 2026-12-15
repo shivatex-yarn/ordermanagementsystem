@@ -17,21 +17,21 @@ import { roleLabel } from "@/lib/roles";
 import { APP_NAME, COMPANY_LOGO, COMPANY_NAME } from "@/lib/branding";
 import { cn } from "@/lib/utils";
 
-type Role = "SUPER_ADMIN" | "MANAGING_DIRECTOR" | "ACCOUNTS" | "MARKETING" | "SALES";
+type Role = "SUPER_ADMIN" | "MANAGING_DIRECTOR" | "ACCOUNTS" | "MARKETING" | "SALES" | "HEAD";
 type NavItem = { href: string; label: string; icon: React.ComponentType<{ className?: string }>; roles: Role[] };
 
 const NAV: NavItem[] = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, roles: ["MARKETING", "SALES"] },
+  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, roles: ["MARKETING", "SALES", "HEAD"] },
   { href: "/overview", label: "Overview", icon: BarChart3, roles: ["SUPER_ADMIN"] },
   { href: "/md", label: "Executive", icon: Gauge, roles: ["MANAGING_DIRECTOR", "SUPER_ADMIN"] },
   { href: "/accounts", label: "Accounts", icon: Wallet, roles: ["ACCOUNTS", "SUPER_ADMIN"] },
-  { href: "/orders", label: "Enquiries", icon: ClipboardList, roles: ["SUPER_ADMIN", "MANAGING_DIRECTOR", "ACCOUNTS", "MARKETING", "SALES"] },
-  { href: "/divisions", label: "Divisions", icon: Globe2, roles: ["SUPER_ADMIN", "MARKETING", "SALES"] },
+  { href: "/orders", label: "Enquiries", icon: ClipboardList, roles: ["SUPER_ADMIN", "MANAGING_DIRECTOR", "ACCOUNTS", "MARKETING", "SALES", "HEAD"] },
+  { href: "/divisions", label: "Divisions", icon: Globe2, roles: ["SUPER_ADMIN", "MARKETING", "SALES", "HEAD"] },
   { href: "/organizations", label: "Organizations", icon: Building2, roles: ["SUPER_ADMIN"] },
   { href: "/team", label: "Team", icon: Users, roles: ["SUPER_ADMIN"] },
   { href: "/audit", label: "Audit log", icon: ScrollText, roles: ["SUPER_ADMIN"] },
   { href: "/reminders", label: "Reminder emails", icon: BellRing, roles: ["SUPER_ADMIN"] },
-  { href: "/notifications", label: "Notifications", icon: Bell, roles: ["SUPER_ADMIN", "MANAGING_DIRECTOR", "ACCOUNTS", "MARKETING", "SALES"] },
+  { href: "/notifications", label: "Notifications", icon: Bell, roles: ["SUPER_ADMIN", "MANAGING_DIRECTOR", "ACCOUNTS", "MARKETING", "SALES", "HEAD"] },
 ];
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {

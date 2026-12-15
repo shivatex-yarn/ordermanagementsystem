@@ -13,7 +13,7 @@ export const loginSchema = z.object({
   password: z.string().min(1),
 });
 
-const teamRole = z.enum(["MARKETING", "SALES", "MANAGING_DIRECTOR", "ACCOUNTS"]);
+const teamRole = z.enum(["MARKETING", "SALES", "MANAGING_DIRECTOR", "ACCOUNTS", "HEAD"]);
 
 const employeeCode = z.string().trim().max(40);
 

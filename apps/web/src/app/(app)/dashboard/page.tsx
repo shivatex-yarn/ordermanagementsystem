@@ -47,11 +47,20 @@ export default function DashboardPage() {
 
   const s = data.byStatus;
   const marketing = user.role === "MARKETING";
+  const head = user.role === "HEAD";
   const first = user.name.split(" ")[0];
 
   let next: React.ReactNode;
   if (marketing && user.divisions.length === 0) {
     next = <NextStep tone="wait" title="You aren't mapped to a division yet" description="Ask the admin to map you, or request access, then you can log enquiries." actionLabel="Request division access" actionHref="/divisions" />;
+  } else if (head && user.divisions.length === 0) {
+    next = <NextStep tone="wait" title="You aren't mapped to a division yet" description="Ask the admin to map the divisions you head, or request access. Their enquiries will show up here." actionLabel="Request division access" actionHref="/divisions" />;
+  } else if (head) {
+    next = s.PLACED
+      ? <NextStep tone="wait" title={`${s.PLACED} enquiries in your divisions are waiting for pricing`} description="Marketing prices them. Open the list to see which are oldest and follow up with your team." actionLabel="Show them" actionHref="/orders?status=PLACED" />
+      : s.PRICED
+        ? <NextStep tone="wait" title={`${s.PRICED} priced enquiries are waiting for the client`} description="Check the client feedback column on the Enquiries list as replies come in." actionLabel="Show them" actionHref="/orders?status=PRICED" />
+        : <NextStep tone="done" eyebrow="All caught up" title="Every enquiry in your divisions is priced and answered" description="New enquiries will show up here. You have read-only access." actionLabel="Open enquiries" actionHref="/orders" />;
   } else if (marketing) {
     next = s.PLACED && data.needsPricing[0]
       ? <NextStep title={`${s.PLACED} enquiries need your pricing`} description="Open the oldest first, add the price, then record the sample and client feedback." actionLabel="Open oldest" actionHref={`/orders/${data.needsPricing[0].id}`} />
