@@ -8,7 +8,7 @@ import { api, fmtDate, fmtMoney } from "@/lib/format";
 import { Panel, PanelHeader, PanelLink, EmptyState } from "@/components/ui/panel";
 import { StatusPill } from "@/components/ui/status-pill";
 
-type Row = { id: number; orderNumber: string; status: string; enquiryDate: string; customerName: string; companyName: string | null; pricePerUnit: string | null; priceUnit: string | null; division: { name: string } };
+type Row = { id: number; orderNumber: string; status: string; enquiryDate: string; customerName: string; companyName: string | null; productDetails: string | null; pricePerUnit: string | null; priceUnit: string | null; division: { name: string } };
 type Data = { orders: Row[]; total: number; page: number; pageSize: number };
 
 /** Newest enquiries, 5 per page, within whatever the person is allowed to see. */
@@ -37,7 +37,10 @@ export function LatestEnquiries({ division, dateFrom, dateTo, organization }: { 
                 {data.orders.map((o) => (
                   <tr key={o.id} className="border-t border-[var(--app-line-soft)] first:border-0">
                     <td className="whitespace-nowrap px-5 py-3.5"><Link href={`/orders/${o.id}`} className="font-bold text-[var(--app-brand)] hover:underline">{o.orderNumber}</Link></td>
-                    <td className="px-3 py-3.5 font-semibold text-[var(--app-ink)]">{o.companyName || o.customerName}</td>
+                    <td className="max-w-[22rem] px-3 py-3.5">
+                      <span className="font-semibold text-[var(--app-ink)]">{o.companyName || o.customerName}</span>
+                      {o.productDetails ? <span className="mt-0.5 block whitespace-pre-line break-words text-xs text-[var(--app-ink-3)]">{o.productDetails}</span> : null}
+                    </td>
                     <td className="px-3 py-3.5 text-[var(--app-ink-2)]">{o.division.name}</td>
                     <td className="tnum whitespace-nowrap px-3 py-3.5 text-[var(--app-ink-2)]">{fmtDate(o.enquiryDate)}</td>
                     <td className="tnum px-3 py-3.5 text-[var(--app-ink-2)]">{o.pricePerUnit ? `${fmtMoney(o.pricePerUnit)} / ${o.priceUnit}` : "—"}</td>
