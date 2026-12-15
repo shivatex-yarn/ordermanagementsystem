@@ -106,7 +106,7 @@ export function ExecutiveDashboard({ forHead = false }: { forHead?: boolean }) {
   if (organization) qs.set("organizationId", organization);
   const unmapped = forHead && !!user && user.divisions.length === 0;
   const { data, isLoading, isFetching } = useQuery({ queryKey: ["md", forHead, days, from, to, division, organization], queryFn: () => api<Data>(`/api/md?${qs}`), placeholderData: keepPreviousData, staleTime: 30_000, enabled: !unmapped });
-  if (unmapped) return <NextStep tone="wait" title="You aren't mapped to a division yet" description="Ask the admin to map the divisions you head, or request access. Your dashboard fills in as soon as you have one." actionLabel="Request division access" actionHref="/divisions" />;
+  if (unmapped) return <NextStep tone="wait" title="You aren't mapped to a division yet" description="Ask the admin to map the divisions you head. Your dashboard fills in as soon as you have one." />;
   if (isLoading || !data) return <PanelSkeleton className="h-[48rem]" />;
   const myDivisions = user?.divisions.map((d) => d.name).join(", ") ?? "";
 
@@ -272,7 +272,7 @@ export function ExecutiveDashboard({ forHead = false }: { forHead?: boolean }) {
           </div>
         </section>
         <section className={cn(card, "p-5")}>
-          <H title="Team performance" sub="Enquiries logged and quotes priced, per person" />
+          <H title={forHead ? "Team activity" : "Team performance"} sub="Enquiries logged and quotes priced, per person" right={forHead ? <Link href="/my-team" className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--app-brand)] hover:underline">My team <ArrowRight className="h-3.5 w-3.5" aria-hidden /></Link> : undefined} />
           {data.team.length === 0 ? <p className="py-8 text-center text-sm text-[var(--app-ink-3)]">No activity in this period.</p> : (
             <ul className="space-y-3.5">
               {data.team.map((t) => (

@@ -108,7 +108,7 @@ function List() {
         )
       );
     } else if (role === "HEAD" && divisions.length === 0) {
-      next = <NextStep tone="wait" title="You aren't mapped to a division yet" description="Ask the admin to map the divisions you head, or request access. Their enquiries will show up here." actionLabel="Request division access" actionHref="/divisions" />;
+      next = <NextStep tone="wait" title="You aren't mapped to a division yet" description="Ask the admin to map the divisions you head. Their enquiries will show up here." />;
     } else if (role === "SALES") {
       next = counts.PLACED ? (
         <NextStep title={`${counts.PLACED} enquiries need your pricing`} description="Open one, add the price, then record the sample and client feedback as they happen." actionLabel="Show them" onAction={() => { setStatus("PLACED"); setPage(1); }} />
