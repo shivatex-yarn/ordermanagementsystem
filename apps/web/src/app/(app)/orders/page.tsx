@@ -62,6 +62,8 @@ function List() {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [page, setPage] = useState(1);
+  // From My team: "Show them" opens the list limited to one person's enquiries.
+  const [owner, setOwner] = useState(sp.get("ownerId") ? { id: sp.get("ownerId")!, name: sp.get("owner") ?? "this person" } : null);
   const change = <T,>(setter: (v: T) => void) => (v: T) => { setter(v); setPage(1); };
 
   const qs = new URLSearchParams();
@@ -71,17 +73,18 @@ function List() {
   if (q.trim()) qs.set("q", q.trim());
   if (from) qs.set("from", from);
   if (to) qs.set("to", to);
+  if (owner) qs.set("ownerId", owner.id);
   const exportQuery = qs.toString();
   qs.set("page", String(page));
   const { data, isLoading } = useQuery({
-    queryKey: ["orders", status, division, organization, q, from, to, page],
+    queryKey: ["orders", status, division, organization, q, from, to, owner?.id, page],
     queryFn: () => api<Data>(`/api/orders?${qs}`),
     staleTime: 60_000,
     placeholderData: keepPreviousData,
   });
   const counts = data?.counts ?? {};
   const total = Object.entries(counts).reduce((a, [k, b]) => (k === "ENQUIRY" || k === "CANT_PROCEED" ? a : a + b), 0);
-  const filtered = !!(status || division || organization || q.trim() || from || to);
+  const filtered = !!(status || division || organization || q.trim() || from || to || owner);
   const pages = Math.max(1, Math.ceil((data?.total ?? 0) / (data?.pageSize ?? 10)));
   const firstRow = data && data.total ? (data.page - 1) * data.pageSize + 1 : 0;
   const lastRow = data ? Math.min(data.total, data.page * data.pageSize) : 0;
@@ -137,6 +140,12 @@ function List() {
       </PageHeader>
 
       {next}
+      {owner ? (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="text-[var(--app-ink-2)]">Showing enquiries handled by</span>
+          <button type="button" onClick={() => { setOwner(null); setPage(1); }} className="inline-flex items-center gap-1.5 rounded-full bg-[var(--app-brand-tint)] px-3 py-1 text-xs font-bold text-[var(--app-brand)] hover:bg-[var(--app-brand-line)]" aria-label={`Stop filtering by ${owner.name}`}>{owner.name} <span aria-hidden>✕</span></button>
+        </div>
+      ) : null}
 
       <Panel>
         <div className="flex flex-wrap items-center gap-3 border-b border-[var(--app-line-soft)] p-4">
@@ -177,7 +186,7 @@ function List() {
                 className="h-10 w-full rounded-xl border border-[var(--app-line)] bg-[var(--app-surface-sunk)] pl-9 pr-3 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--app-brand)]/20" />
             </div>
             {filtered ? (
-              <button onClick={() => { setStatus(""); setDivision(""); setOrganization(""); setQ(""); setFrom(""); setTo(""); setPage(1); }} className="inline-flex h-10 items-center gap-1 rounded-xl px-3 text-xs font-semibold text-[var(--app-ink-3)] hover:bg-[var(--app-surface-sunk)] hover:text-[var(--app-ink)]"><X className="h-3.5 w-3.5" />Clear</button>
+              <button onClick={() => { setStatus(""); setDivision(""); setOrganization(""); setQ(""); setFrom(""); setTo(""); setOwner(null); setPage(1); }} className="inline-flex h-10 items-center gap-1 rounded-xl px-3 text-xs font-semibold text-[var(--app-ink-3)] hover:bg-[var(--app-surface-sunk)] hover:text-[var(--app-ink)]"><X className="h-3.5 w-3.5" />Clear</button>
             ) : null}
           </div>
         </div>

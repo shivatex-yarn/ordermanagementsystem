@@ -30,7 +30,8 @@ export async function withRole(
 
 /**
  * Division ids the signed-in person may work in.
- * `null` means every division (Super Admin).
+ * `null` means every division (Super admin, Managing director, Accounts).
+ * Marketing, Sales and Division head only ever get the divisions mapped to them, possibly none.
  */
 export async function accessibleDivisionIds(payload: { sub: string; role: Role }): Promise<number[] | null> {
   if (payload.role === "SUPER_ADMIN" || payload.role === "MANAGING_DIRECTOR" || payload.role === "ACCOUNTS") return null;
