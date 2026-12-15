@@ -1,6 +1,6 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { prisma } from "@/lib/db";
-import { logAudit, notify, salesInDivision, superAdminIds } from "@/lib/activity";
+import { logAudit, notifyWithHeads, salesInDivision, superAdminIds } from "@/lib/activity";
 import { withAuth } from "@/lib/with-auth";
 import { getScopedOrder } from "@/lib/orders";
 import { pricingSchema } from "@/lib/validation";
@@ -50,6 +50,6 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     actorId: Number(auth.payload.sub),
   });
   await logAudit({ actor: auth.payload, action: revised ? "PRICING_REVISED" : "PRICING_ADDED", category: "ENQUIRY", entityType: "Order", entityId: id, entityLabel: order.orderNumber, detail: priceText, req });
-  void notify([order.createdById, order.assignedToId], { type: "PRICING_ADDED", title: `Pricing ${revised ? "revised" : "added"} on ${order.orderNumber}`, body: d.pricePerUnit != null ? `${priceText}. You can quote the client now.` : "Details are in. You can reply to the client now.", link: `/orders/${id}` }, Number(auth.payload.sub));
+  after(() => notifyWithHeads(order.divisionId, [order.createdById, order.assignedToId], { type: "PRICING_ADDED", title: `Pricing ${revised ? "revised" : "added"} on ${order.orderNumber}`, body: d.pricePerUnit != null ? `${priceText}. You can quote the client now.` : "Details are in. You can reply to the client now.", link: `/orders/${id}` }, Number(auth.payload.sub)));
   return NextResponse.json(updated);
 }

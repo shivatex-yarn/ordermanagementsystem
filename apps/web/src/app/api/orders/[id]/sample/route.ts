@@ -1,6 +1,6 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { prisma } from "@/lib/db";
-import { logAudit, notify } from "@/lib/activity";
+import { logAudit, notifyWithHeads } from "@/lib/activity";
 import { withAuth } from "@/lib/with-auth";
 import { getScopedOrder } from "@/lib/orders";
 import { sampleSchema } from "@/lib/validation";
@@ -29,6 +29,6 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   });
   await appendTimeline({ orderId: id, type: "SAMPLE_UPDATED", title: `${kind} remarks updated`, detail: remarks, actorId: Number(auth.payload.sub) });
   await logAudit({ actor: auth.payload, action: "REMARKS_UPDATED", category: "ENQUIRY", entityType: "Order", entityId: id, entityLabel: order.orderNumber, detail: remarks.slice(0, 160), req });
-  void notify([order.createdById], { type: "SAMPLE_SENT", title: `${kind} remarks on ${order.orderNumber}`, body: remarks.slice(0, 140), link: `/orders/${id}` }, Number(auth.payload.sub));
+  after(() => notifyWithHeads(order.divisionId, [order.createdById], { type: "SAMPLE_SENT", title: `${kind} remarks on ${order.orderNumber}`, body: remarks.slice(0, 140), link: `/orders/${id}` }, Number(auth.payload.sub)));
   return NextResponse.json(updated);
 }

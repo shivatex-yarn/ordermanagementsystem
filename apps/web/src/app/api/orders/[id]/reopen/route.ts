@@ -1,6 +1,6 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { prisma } from "@/lib/db";
-import { logAudit, notify } from "@/lib/activity";
+import { logAudit, notifyWithHeads } from "@/lib/activity";
 import { withAuth } from "@/lib/with-auth";
 import { getScopedOrder } from "@/lib/orders";
 import { appendTimeline } from "@/lib/timeline";
@@ -20,6 +20,6 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const updated = await prisma.order.update({ where: { id }, data: { status: "PRICED", clientResponse: "NEGOTIATING", closedAt: null } });
   await appendTimeline({ orderId: id, type: "ENQUIRY_REOPENED", title: "Enquiry reopened after the client declined", actorId: Number(auth.payload.sub) });
   await logAudit({ actor: auth.payload, action: "ENQUIRY_REOPENED", category: "ENQUIRY", entityType: "Order", entityId: id, entityLabel: order.orderNumber, req });
-  void notify([order.createdById, order.pricedById], { type: "CLIENT_FEEDBACK", title: `${order.orderNumber} was reopened`, body: "The client had declined. It is open again for feedback.", link: `/orders/${id}` }, Number(auth.payload.sub));
+  after(() => notifyWithHeads(order.divisionId, [order.createdById, order.pricedById], { type: "CLIENT_FEEDBACK", title: `${order.orderNumber} was reopened`, body: "The client had declined. It is open again for feedback.", link: `/orders/${id}` }, Number(auth.payload.sub)));
   return NextResponse.json(updated);
 }
