@@ -1,7 +1,7 @@
 import { NextResponse, after } from "next/server";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { logAudit, notify, salesInDivision, superAdminIds } from "@/lib/activity";
+import { headsInDivision, logAudit, notify, salesInDivision, superAdminIds } from "@/lib/activity";
 import { sendEnquiryCreatedEmails } from "@/lib/email-enquiry";
 import { withAuth, accessibleDivisionIds } from "@/lib/with-auth";
 import { createOrderSchema } from "@/lib/validation";
@@ -22,8 +22,22 @@ export async function GET(req: Request) {
 
   const PAGE_SIZE = [5, 10].includes(Number(sp.get("pageSize"))) ? Number(sp.get("pageSize")) : DEFAULT_PAGE_SIZE;
   const page = Math.max(1, Number(sp.get("page")) || 1);
-  const [orders, total, counts, enquiryOnly, cantProceed] = await Promise.all([
-    prisma.order.findMany({ where, orderBy: [{ enquiryDate: "desc" }, { id: "desc" }], skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE, select: orderListSelect }),
+  // MD and Division head also see the latest client feedback on each row; it is loaded in the same query, not one after another.
+  const withFeedback = seesClientFeedback(auth.payload.role);
+  const [found, total, counts, enquiryOnly, cantProceed] = await Promise.all([
+    prisma.order.findMany({
+      where, orderBy: [{ enquiryDate: "desc" }, { id: "desc" }], skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE,
+      select: {
+        ...orderListSelect,
+        ...(withFeedback ? {
+          clientFeedback: true, clientFeedbackAt: true,
+          timelineEvents: {
+            where: { type: { in: ["CLIENT_FEEDBACK", "ENQUIRY_CLOSED"] } }, orderBy: { createdAt: "desc" }, take: 1,
+            select: { detail: true, createdAt: true, actor: { select: { name: true } } },
+          },
+        } : {}),
+      },
+    }),
     prisma.order.count({ where }),
     prisma.order.groupBy({ by: ["status"], where: base, _count: { _all: true } }),
     prisma.order.count({ where: { ...base, justEnquiry: true } }),
@@ -31,26 +45,16 @@ export async function GET(req: Request) {
   ]);
   const byStatus = Object.fromEntries(counts.map((c) => [c.status, c._count._all]));
 
-  // MD and Division head only: the latest client feedback on each row, with its reason and who recorded it.
-  let rows: (typeof orders[number] & { feedback?: { reason: string | null; text: string; by: string; at: string | null } | null })[] = orders;
-  if (seesClientFeedback(auth.payload.role) && orders.length) {
-    const saved = new Map((await prisma.order.findMany({ where: { id: { in: orders.map((o) => o.id) } }, select: { id: true, clientFeedback: true, clientFeedbackAt: true } })).map((r) => [r.id, r]));
-    const events = await prisma.enquiryTimelineEvent.findMany({
-      where: { orderId: { in: orders.map((o) => o.id) }, type: { in: ["CLIENT_FEEDBACK", "ENQUIRY_CLOSED"] } },
-      orderBy: { createdAt: "desc" },
-      select: { orderId: true, detail: true, createdAt: true, actor: { select: { name: true } } },
-    });
-    const latest = new Map<number, (typeof events)[number]>();
-    for (const e of events) if (!latest.has(e.orderId)) latest.set(e.orderId, e);
-    rows = orders.map((o) => {
-      const e = latest.get(o.id);
-      const sv = saved.get(o.id);
-      if (!e && !sv?.clientFeedback) return { ...o, feedback: null };
-      const raw = e?.detail ?? sv?.clientFeedback ?? "";
-      const parts = o.clientResponse === "CANT_PROCEED" ? parseCantProceed(raw) : null;
-      return { ...o, feedback: { reason: parts?.reason ?? null, text: (parts ? parts.details : raw).trim(), by: e?.actor?.name ?? "", at: (e?.createdAt ?? sv?.clientFeedbackAt)?.toISOString() ?? null } };
-    });
-  }
+  type Extra = { clientFeedback?: string | null; clientFeedbackAt?: Date | null; timelineEvents?: { detail: string | null; createdAt: Date; actor: { name: string } | null }[] };
+  const rows = found.map((row) => {
+    const { clientFeedback, clientFeedbackAt, timelineEvents, ...o } = row as typeof row & Extra;
+    if (!withFeedback) return o;
+    const e = timelineEvents?.[0];
+    if (!e && !clientFeedback) return { ...o, feedback: null };
+    const raw = e?.detail ?? clientFeedback ?? "";
+    const parts = o.clientResponse === "CANT_PROCEED" ? parseCantProceed(raw) : null;
+    return { ...o, feedback: { reason: parts?.reason ?? null, text: (parts ? parts.details : raw).trim(), by: e?.actor?.name ?? "", at: (e?.createdAt ?? clientFeedbackAt)?.toISOString() ?? null } };
+  });
   return NextResponse.json({ orders: rows, total, page, pageSize: PAGE_SIZE, counts: { ...byStatus, ENQUIRY: enquiryOnly, CANT_PROCEED: cantProceed } });
 }
 
@@ -108,6 +112,7 @@ export async function POST(req: Request) {
     await Promise.all([
       logAudit({ actor: auth.payload, action: "ENQUIRY_CREATED", category: "ENQUIRY", entityType: "Order", entityId: order.id, entityLabel: order.orderNumber, detail: `${d.companyName || d.customerName}${d.isSample ? " · sample" : ""}`, req }),
       salesInDivision(d.divisionId).then((ids) => notify(ids, { type: "ENQUIRY_NEW", title: `New enquiry ${order.orderNumber}`, body: `${d.companyName || d.customerName} ${d.justEnquiry && !d.isSample ? "sent an enquiry only (no price needed)" : "needs pricing"}${d.isSample ? " (sample requested)" : ""}.`, link: `/orders/${order.id}` }, me)),
+      headsInDivision(d.divisionId).then((ids) => notify(ids, { type: "ENQUIRY_NEW", title: `New enquiry ${order.orderNumber}`, body: `${d.companyName || d.customerName} logged by ${auth.payload.email}.`, link: `/orders/${order.id}` }, me)),
       superAdminIds().then((ids) => notify(ids, { type: "ENQUIRY_NEW", title: `New enquiry ${order.orderNumber}`, body: `${d.companyName || d.customerName} logged by ${auth.payload.email}.`, link: `/orders/${order.id}` }, me)),
     ]);
   });

@@ -69,6 +69,26 @@ export async function notify(
   }
 }
 
+/** Active Division heads mapped to a division. */
+export async function headsInDivision(divisionId: number): Promise<number[]> {
+  const rows = await prisma.user.findMany({
+    where: { role: "HEAD", active: true, divisions: { some: { divisionId } } },
+    select: { id: true },
+  });
+  return rows.map((r) => r.id);
+}
+
+/** Notify these people and every Division head of the enquiry's division. */
+export async function notifyWithHeads(
+  divisionId: number,
+  userIds: (number | null | undefined)[],
+  n: { type: string; title: string; body: string; link?: string },
+  exceptUserId?: number
+): Promise<void> {
+  const heads = await headsInDivision(divisionId).catch(() => [] as number[]);
+  await notify([...userIds, ...heads], n, exceptUserId);
+}
+
 /** Active Sales people mapped to a division. */
 export async function salesInDivision(divisionId: number): Promise<number[]> {
   const rows = await prisma.user.findMany({
