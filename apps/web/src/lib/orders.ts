@@ -11,6 +11,7 @@ export const orderListSelect = {
   enquiryDate: true,
   customerName: true,
   companyName: true,
+  productDetails: true,
   isSample: true,
   justEnquiry: true,
   sampleSentAt: true,

@@ -25,6 +25,7 @@ type Row = {
   enquiryDate: string;
   customerName: string;
   companyName: string | null;
+  productDetails: string | null;
   isSample: boolean;
   justEnquiry: boolean;
   sampleSentAt: string | null;
@@ -164,7 +165,7 @@ function List() {
             </label>
             <div className="relative min-w-[12rem] flex-1 sm:w-56 sm:flex-none">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--app-ink-3)]" aria-hidden />
-              <input value={q} onChange={(e) => change(setQ)(e.target.value)} placeholder="Search client or enquiry no." aria-label="Search enquiries"
+              <input value={q} onChange={(e) => change(setQ)(e.target.value)} placeholder="Search client, product or enquiry no." aria-label="Search enquiries"
                 className="h-10 w-full rounded-xl border border-[var(--app-line)] bg-[var(--app-surface-sunk)] pl-9 pr-3 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--app-brand)]/20" />
             </div>
             {filtered ? (
@@ -187,6 +188,7 @@ function List() {
                   <div className="min-w-0"><p className="text-xs font-bold tracking-wide text-[var(--app-brand)]">{o.orderNumber}{o.isSample ? <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-[var(--app-brand-tint)] px-2 py-0.5 text-[10px]"><FlaskConical className="h-3 w-3" aria-hidden />Sample</span> : null}{o.justEnquiry ? <span className="ml-2 inline-flex items-center rounded-full bg-[var(--app-surface-sunk)] px-2 py-0.5 text-[10px] font-bold text-[var(--app-ink-3)]">Enquiry only</span> : null}</p><h3 className="mt-1 truncate text-base font-extrabold text-[var(--app-ink)]">{o.companyName || o.customerName}</h3><p className="text-xs text-[var(--app-ink-3)]">{o.division.name} · {fmtDate(o.enquiryDate)}</p></div>
                   <StatusPill status={o.status} size="sm" justEnquiry={o.justEnquiry} />
                 </div>
+                {o.productDetails ? <p className="mt-3 whitespace-pre-line break-words text-sm text-[var(--app-ink-2)]">{o.productDetails}</p> : null}
                 <div className="my-5"><EnquiryStepper size="sm" noPricing={o.justEnquiry && !o.pricePerUnit} isSample={o.isSample} priced={!!o.pricePerUnit} sampleSent={!!o.sampleSentAt} replied={!!o.clientResponse} closed={o.status === "CLOSED"} cancelled={o.status === "CANCELLED"} /></div>
                 <div className="mt-auto flex items-end justify-between gap-3 border-t border-[var(--app-line-soft)] pt-4">
                   <div><p className="text-[10px] font-bold uppercase tracking-wider text-[var(--app-ink-3)]">Quoted rate</p><p className="tnum text-lg font-extrabold text-[var(--app-ink)]">{o.pricePerUnit ? <>{fmtMoney(o.pricePerUnit)}<span className="ml-1 text-xs font-semibold text-[var(--app-ink-3)]">/ {o.priceUnit}</span></> : <span className="text-sm font-semibold text-[var(--app-ink-3)]">Not priced</span>}</p></div>
@@ -197,10 +199,10 @@ function List() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-sm">
+            <table className="w-full min-w-[960px] text-sm">
               <thead>
                 <tr className="bg-[var(--app-surface-sunk)] text-left text-[11px] font-bold uppercase tracking-wide text-[var(--app-ink-3)]">
-                  <th className="px-5 py-3">Enquiry</th><th className="px-3 py-3">Client</th><th className="px-3 py-3">Division</th>
+                  <th className="px-5 py-3">Enquiry</th><th className="px-3 py-3">Client</th><th className="px-3 py-3">Requirement</th><th className="px-3 py-3">Division</th>
                   <th className="px-3 py-3">Date</th><th className="px-3 py-3">Price</th><th className="px-3 py-3">Status</th>{viewer ? <th className="px-5 py-3 text-right">Details</th> : null}
                 </tr>
               </thead>
@@ -212,9 +214,10 @@ function List() {
                       {o.isSample ? <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-[var(--app-brand-tint)] px-2 py-0.5 text-[10px] font-bold text-[var(--app-brand)]"><FlaskConical className="h-3 w-3" aria-hidden />Sample</span> : null}{o.justEnquiry ? <span className="ml-2 inline-flex items-center rounded-full bg-[var(--app-surface-sunk)] px-2 py-0.5 text-[10px] font-bold text-[var(--app-ink-3)]">Enquiry only</span> : null}
                     </td>
                     <td className="px-3 py-3.5"><span className="font-semibold text-[var(--app-ink)]">{o.companyName || o.customerName}</span>{o.companyName ? <span className="block text-xs text-[var(--app-ink-3)]">{o.customerName}</span> : null}</td>
+                    <td className="max-w-[18rem] px-3 py-3.5 text-[var(--app-ink-2)]">{o.productDetails ? <span className="whitespace-pre-line break-words">{o.productDetails}</span> : <span className="text-[var(--app-ink-3)]">—</span>}</td>
                     <td className="px-3 py-3.5 text-[var(--app-ink-2)]">{o.division.name}</td>
-                    <td className="tnum px-3 py-3.5 text-[var(--app-ink-2)]">{fmtDate(o.enquiryDate)}</td>
-                    <td className="tnum px-3 py-3.5 text-[var(--app-ink-2)]">{o.pricePerUnit ? `${fmtMoney(o.pricePerUnit)} / ${o.priceUnit}` : <span className="text-[var(--app-ink-3)]">Not priced</span>}</td>
+                    <td className="tnum whitespace-nowrap px-3 py-3.5 text-[var(--app-ink-2)]">{fmtDate(o.enquiryDate)}</td>
+                    <td className="tnum whitespace-nowrap px-3 py-3.5 text-[var(--app-ink-2)]">{o.pricePerUnit ? `${fmtMoney(o.pricePerUnit)} / ${o.priceUnit}` : <span className="text-[var(--app-ink-3)]">Not priced</span>}</td>
                     <td className="px-3 py-3.5"><StatusPill status={o.status} size="sm" justEnquiry={o.justEnquiry} /></td>
                     {viewer ? <td className="px-5 py-3.5 text-right"><Link href={`/orders/${o.id}`} className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--app-line)] px-3 py-1.5 text-xs font-semibold text-[var(--app-brand)] hover:bg-[var(--app-brand-tint)]"><Eye className="h-3.5 w-3.5" />View details</Link></td> : null}
                   </tr>
