@@ -14,7 +14,6 @@ import { buttonVariants } from "@/components/ui/button";
 import { selectClass } from "@/components/ui/field";
 import { canCreateEnquiry, isDivisionScoped, seesClientFeedback } from "@/lib/roles";
 import { ExportMenu } from "@/components/export-menu";
-import { Eye } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 type Row = {
@@ -95,6 +94,8 @@ function List() {
   const organizations = og?.organizations ?? [];
   const viewer = role === "ACCOUNTS" || role === "MANAGING_DIRECTOR" || role === "HEAD";
   const isMd = seesClientFeedback(role);
+  // Someone who only works in one division doesn't need a Division column repeating it on every row.
+  const showDivision = !isDivisionScoped(role) || divisions.length !== 1;
 
   let next: React.ReactNode = null;
   if (user && data) {
@@ -199,51 +200,75 @@ function List() {
             action={!q && !status && role === "MARKETING" ? <Link href="/orders/new" className={buttonVariants({ size: "sm" })}>Log the first enquiry</Link> : undefined} />
         ) : (
           <div className="overflow-x-auto">
-            <table className={cn("w-full text-sm", isMd ? "min-w-[1200px]" : "min-w-[960px]")}>
+            <table className={cn("w-full text-sm", isMd ? "min-w-[880px]" : "min-w-[760px]")}>
               <thead>
-                <tr className="bg-[var(--app-surface-sunk)] text-left text-[11px] font-bold uppercase tracking-wide text-[var(--app-ink-3)]">
-                  <th className="px-5 py-3">Enquiry</th><th className="px-3 py-3">Client</th><th className="px-3 py-3">Requirement</th><th className="px-3 py-3">Division</th>
-                  <th className="px-3 py-3">Date</th><th className="px-3 py-3">Price</th><th className="px-3 py-3">Status</th>{isMd ? <th className="px-3 py-3">Client feedback</th> : null}{viewer ? <th className="px-5 py-3 text-right">Details</th> : null}
+                <tr className="bg-[var(--app-surface-sunk)] text-left text-[11px] font-bold uppercase tracking-wider text-[var(--app-ink-3)]">
+                  <th className="whitespace-nowrap py-3 pl-5 pr-4">Enquiry</th>
+                  <th className="px-4 py-3">Client</th>
+                  <th className="px-4 py-3">Requirement</th>
+                  {showDivision ? <th className="px-4 py-3">Division</th> : null}
+                  <th className="whitespace-nowrap px-4 py-3">Price</th>
+                  <th className="px-4 py-3">Status</th>
+                  {isMd ? <th className="px-4 py-3">Client feedback</th> : null}
+                  {viewer ? <th className="py-3 pl-4 pr-5"><span className="sr-only">Open</span></th> : null}
                 </tr>
               </thead>
               <tbody>
                 {data.orders.map((o) => (
-                  <tr key={o.id} className="border-t border-[var(--app-line-soft)] transition-colors hover:bg-[var(--app-surface-sunk)]">
-                    <td className="px-5 py-3.5">
+                  <tr key={o.id} className="group border-t border-[var(--app-line-soft)] align-top transition-colors hover:bg-[var(--app-surface-sunk)]/70">
+                    <td className="whitespace-nowrap py-4 pl-5 pr-4">
                       <Link href={`/orders/${o.id}`} className="font-bold text-[var(--app-brand)] hover:underline">{o.orderNumber}</Link>
-                      {o.isSample ? <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-[var(--app-brand-tint)] px-2 py-0.5 text-[10px] font-bold text-[var(--app-brand)]"><FlaskConical className="h-3 w-3" aria-hidden />Sample</span> : null}{o.justEnquiry ? <span className="ml-2 inline-flex items-center rounded-full bg-[var(--app-surface-sunk)] px-2 py-0.5 text-[10px] font-bold text-[var(--app-ink-3)]">Enquiry only</span> : null}
+                      <span className="tnum mt-1 block text-xs text-[var(--app-ink-3)]">{fmtDate(o.enquiryDate)}</span>
+                      {o.isSample || o.justEnquiry ? (
+                        <span className="mt-2 flex flex-wrap gap-1">
+                          {o.isSample ? <span className="inline-flex items-center gap-1 rounded-md bg-[var(--app-brand-tint)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--app-brand)]"><FlaskConical className="h-3 w-3" aria-hidden />Sample</span> : null}
+                          {o.justEnquiry ? <span className="inline-flex items-center rounded-md bg-[var(--app-surface-sunk)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--app-ink-3)] ring-1 ring-inset ring-[var(--app-line)]">Enquiry only</span> : null}
+                        </span>
+                      ) : null}
                     </td>
-                    <td className="px-3 py-3.5"><span className="font-semibold text-[var(--app-ink)]">{o.companyName || o.customerName}</span>{o.companyName ? <span className="block text-xs text-[var(--app-ink-3)]">{o.customerName}</span> : null}</td>
-                    <td className="max-w-[18rem] px-3 py-3.5 text-[var(--app-ink-2)]">{o.productDetails ? <span className="block whitespace-pre-line break-words text-[13px] leading-relaxed">{o.productDetails}</span> : <span className="text-[var(--app-ink-3)]">—</span>}</td>
-                    <td className="px-3 py-3.5 text-[var(--app-ink-2)]">{o.division.name}</td>
-                    <td className="tnum whitespace-nowrap px-3 py-3.5 text-[var(--app-ink-2)]">{fmtDate(o.enquiryDate)}</td>
-                    <td className="tnum whitespace-nowrap px-3 py-3.5 text-[var(--app-ink-2)]">{o.pricePerUnit ? `${fmtMoney(o.pricePerUnit)} / ${o.priceUnit}` : <span className="text-[var(--app-ink-3)]">Not priced</span>}</td>
-                    <td className="px-3 py-3.5"><StatusPill status={o.status} size="sm" justEnquiry={o.justEnquiry} /></td>
+                    <td className="min-w-[12rem] max-w-[16rem] px-4 py-4">
+                      <span className="block font-semibold leading-snug text-[var(--app-ink)] [overflow-wrap:anywhere]">{o.companyName || o.customerName}</span>
+                      {o.companyName ? <span className="mt-0.5 block text-xs leading-snug text-[var(--app-ink-3)]">{o.customerName}</span> : null}
+                    </td>
+                    <td className="min-w-[9rem] max-w-[14rem] px-4 py-4 text-[var(--app-ink-2)]">
+                      {o.productDetails ? <span className="line-clamp-3 break-words text-[13px] leading-snug" title={o.productDetails}>{o.productDetails}</span> : <span className="text-[var(--app-ink-3)]">—</span>}
+                    </td>
+                    {showDivision ? <td className="whitespace-nowrap px-4 py-4 text-[var(--app-ink-2)]">{o.division.name}</td> : null}
+                    <td className="tnum whitespace-nowrap px-4 py-4">
+                      {o.pricePerUnit ? <><span className="font-semibold text-[var(--app-ink)]">{fmtMoney(o.pricePerUnit)}</span><span className="text-xs text-[var(--app-ink-3)]"> / {o.priceUnit}</span></> : <span className="text-[var(--app-ink-3)]">Not priced</span>}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-4"><StatusPill status={o.status} size="sm" justEnquiry={o.justEnquiry} /></td>
                     {isMd ? (
-                      <td className="w-[22rem] min-w-[18rem] px-3 py-3">
+                      <td className="w-[17rem] min-w-[15rem] px-4 py-3.5">
                         {o.clientResponse || o.feedback ? (
-                          <div className={cn("rounded-xl border-l-[3px] bg-[var(--app-surface-sunk)] px-3 py-2.5", FB_EDGE[o.clientResponse as keyof typeof FB_EDGE] ?? "border-l-slate-300")}>
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold", FB_STYLE[o.clientResponse as keyof typeof FB_STYLE] ?? FB_STYLE.NEGOTIATING)}>
+                          <div className={cn("rounded-lg border-l-[3px] bg-[var(--app-surface-sunk)] px-3 py-2", FB_EDGE[o.clientResponse as keyof typeof FB_EDGE] ?? "border-l-slate-300")}>
+                            <div className="flex items-center justify-between gap-2">
+                              <span className={cn("inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold", FB_STYLE[o.clientResponse as keyof typeof FB_STYLE] ?? FB_STYLE.NEGOTIATING)}>
                                 <MessageSquareQuote className="h-3 w-3" aria-hidden />{FB_LABEL[o.clientResponse as keyof typeof FB_LABEL] ?? o.clientResponse ?? "Feedback"}
                               </span>
-                              {o.feedback?.at ? <span className="tnum text-[11px] text-[var(--app-ink-3)]">{fmtDate(o.feedback.at)}</span> : null}
+                              {o.feedback?.at ? <span className="tnum whitespace-nowrap text-[11px] text-[var(--app-ink-3)]">{fmtDate(o.feedback.at)}</span> : null}
                             </div>
-                            {o.feedback?.reason ? <p className="mt-2 text-xs font-semibold text-rose-700">Reason: {o.feedback.reason}</p> : null}
-                            {o.feedback?.text ? <p className="mt-1.5 whitespace-pre-line break-words text-[13px] leading-relaxed text-[var(--app-ink)]">{o.feedback.text}</p> : null}
+                            {o.feedback?.reason ? <p className="mt-1.5 text-xs font-semibold text-rose-700">Reason: {o.feedback.reason}</p> : null}
+                            {o.feedback?.text ? <p className="mt-1 line-clamp-3 break-words text-[13px] leading-snug text-[var(--app-ink)]" title={o.feedback.text}>{o.feedback.text}</p> : null}
                             {o.feedback?.by ? (
-                              <p className="mt-2 flex items-center gap-1.5 text-[11px] text-[var(--app-ink-3)]">
-                                <span aria-hidden className="grid h-5 w-5 place-items-center rounded-full bg-[var(--app-brand-tint)] text-[9px] font-bold text-[var(--app-brand)]">{initials(o.feedback.by)}</span>
-                                Recorded by <span className="font-semibold text-[var(--app-ink-2)]">{o.feedback.by}</span>
+                              <p className="mt-1.5 flex items-center gap-1.5 text-[11px] text-[var(--app-ink-3)]">
+                                <span aria-hidden className="grid h-4 w-4 place-items-center rounded-full bg-[var(--app-brand-tint)] text-[8px] font-bold text-[var(--app-brand)]">{initials(o.feedback.by)}</span>
+                                <span className="truncate">by <span className="font-semibold text-[var(--app-ink-2)]">{o.feedback.by}</span></span>
                               </p>
                             ) : null}
                           </div>
                         ) : (
-                          <span className="inline-flex items-center gap-1.5 rounded-full border border-dashed border-[var(--app-line)] px-2.5 py-1 text-[11px] font-semibold text-[var(--app-ink-3)]"><Clock className="h-3 w-3" aria-hidden />Awaiting client reply</span>
+                          <span className="inline-flex items-center gap-1.5 whitespace-nowrap pt-0.5 text-xs text-[var(--app-ink-3)]"><Clock className="h-3.5 w-3.5" aria-hidden />Awaiting client reply</span>
                         )}
                       </td>
                     ) : null}
-                    {viewer ? <td className="px-5 py-3.5 text-right"><Link href={`/orders/${o.id}`} className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--app-line)] px-3 py-1.5 text-xs font-semibold text-[var(--app-brand)] hover:bg-[var(--app-brand-tint)]"><Eye className="h-3.5 w-3.5" />View details</Link></td> : null}
+                    {viewer ? (
+                      <td className="py-4 pl-4 pr-5 text-right">
+                        <Link href={`/orders/${o.id}`} aria-label={`Open ${o.orderNumber}`} className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-semibold text-[var(--app-brand)] ring-1 ring-inset ring-[var(--app-line)] transition-colors hover:bg-[var(--app-brand-tint)] group-hover:ring-[var(--app-brand-line)]">
+                          Open<ChevronRight className="h-3.5 w-3.5" aria-hidden />
+                        </Link>
+                      </td>
+                    ) : null}
                   </tr>
                 ))}
               </tbody>
