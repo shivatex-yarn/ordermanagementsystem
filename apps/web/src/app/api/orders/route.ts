@@ -9,6 +9,7 @@ import { canCreateEnquiry } from "@/lib/roles";
 import { createOrderRow, orderListSelect } from "@/lib/orders";
 import { buildOrderWhere } from "@/lib/order-filters";
 import { appendTimeline } from "@/lib/timeline";
+import { parseCantProceed } from "@/lib/cant-proceed";
 
 const DEFAULT_PAGE_SIZE = 10;
 
@@ -29,7 +30,28 @@ export async function GET(req: Request) {
     prisma.order.count({ where: { ...base, clientResponse: "CANT_PROCEED" } }),
   ]);
   const byStatus = Object.fromEntries(counts.map((c) => [c.status, c._count._all]));
-  return NextResponse.json({ orders, total, page, pageSize: PAGE_SIZE, counts: { ...byStatus, ENQUIRY: enquiryOnly, CANT_PROCEED: cantProceed } });
+
+  // MD only: the latest client feedback on each row, with its reason and who recorded it.
+  let rows: (typeof orders[number] & { feedback?: { reason: string | null; text: string; by: string; at: string | null } | null })[] = orders;
+  if (auth.payload.role === "MANAGING_DIRECTOR" && orders.length) {
+    const saved = new Map((await prisma.order.findMany({ where: { id: { in: orders.map((o) => o.id) } }, select: { id: true, clientFeedback: true, clientFeedbackAt: true } })).map((r) => [r.id, r]));
+    const events = await prisma.enquiryTimelineEvent.findMany({
+      where: { orderId: { in: orders.map((o) => o.id) }, type: { in: ["CLIENT_FEEDBACK", "ENQUIRY_CLOSED"] } },
+      orderBy: { createdAt: "desc" },
+      select: { orderId: true, detail: true, createdAt: true, actor: { select: { name: true } } },
+    });
+    const latest = new Map<number, (typeof events)[number]>();
+    for (const e of events) if (!latest.has(e.orderId)) latest.set(e.orderId, e);
+    rows = orders.map((o) => {
+      const e = latest.get(o.id);
+      const sv = saved.get(o.id);
+      if (!e && !sv?.clientFeedback) return { ...o, feedback: null };
+      const raw = e?.detail ?? sv?.clientFeedback ?? "";
+      const parts = o.clientResponse === "CANT_PROCEED" ? parseCantProceed(raw) : null;
+      return { ...o, feedback: { reason: parts?.reason ?? null, text: (parts ? parts.details : raw).trim(), by: e?.actor?.name ?? "", at: (e?.createdAt ?? sv?.clientFeedbackAt)?.toISOString() ?? null } };
+    });
+  }
+  return NextResponse.json({ orders: rows, total, page, pageSize: PAGE_SIZE, counts: { ...byStatus, ENQUIRY: enquiryOnly, CANT_PROCEED: cantProceed } });
 }
 
 /** Marketing logs a new enquiry. Phone is optional. */
