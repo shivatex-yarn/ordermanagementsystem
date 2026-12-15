@@ -21,7 +21,8 @@ type Role = "SUPER_ADMIN" | "MANAGING_DIRECTOR" | "ACCOUNTS" | "MARKETING" | "SA
 type NavItem = { href: string; label: string; icon: React.ComponentType<{ className?: string }>; roles: Role[] };
 
 const NAV: NavItem[] = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, roles: ["MARKETING", "SALES", "HEAD"] },
+  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, roles: ["MARKETING", "SALES"] },
+  { href: "/head", label: "Dashboard", icon: LayoutDashboard, roles: ["HEAD"] },
   { href: "/overview", label: "Overview", icon: BarChart3, roles: ["SUPER_ADMIN"] },
   { href: "/md", label: "Executive", icon: Gauge, roles: ["MANAGING_DIRECTOR", "SUPER_ADMIN"] },
   { href: "/accounts", label: "Accounts", icon: Wallet, roles: ["ACCOUNTS", "SUPER_ADMIN"] },

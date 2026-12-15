@@ -29,6 +29,7 @@ export const canPrice = (r?: Role | null) => r === "MARKETING" || r === "SALES" 
 export function defaultLandingPath(role?: Role | null): string {
   if (role === "ACCOUNTS") return "/accounts";
   if (role === "MANAGING_DIRECTOR") return "/md";
+  if (role === "HEAD") return "/head";
   return role === "SUPER_ADMIN" ? "/overview" : "/dashboard";
 }
 
