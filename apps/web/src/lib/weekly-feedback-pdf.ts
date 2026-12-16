@@ -6,7 +6,7 @@
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import { APP_NAME, COMPANY_NAME } from "@/lib/branding";
-import { GLOSSARY, loadLogo, totalsOf, type WeeklyData } from "@/lib/weekly-report-render";
+import { GLOSSARY, loadLogo, periodOf, periodTitle, totalsOf, type WeeklyData } from "@/lib/weekly-report-render";
 import { RESPONSE_LABEL, type FeedbackItem, type FeedbackResponse } from "@/lib/feedback-report";
 
 type RGB = [number, number, number];
@@ -27,11 +27,13 @@ export const FEEDBACK_KINDS = Object.keys(KINDS) as FeedbackResponse[];
 
 export function feedbackPdfFileName(kind: FeedbackResponse, d: WeeklyData) {
   const f = (x: Date) => x.toLocaleDateString("en-GB", { day: "2-digit", month: "short", timeZone: IST }).replace(/\s/g, "");
-  return `Weekly-${KINDS[kind].file}-${f(d.start)}-${f(d.endDay)}-${d.endDay.toLocaleDateString("en-GB", { year: "numeric", timeZone: IST })}.pdf`;
+  return `${periodOf(d).file}-${KINDS[kind].file}-${f(d.start)}-${f(d.endDay)}-${d.endDay.toLocaleDateString("en-GB", { year: "numeric", timeZone: IST })}.pdf`;
 }
 
 export async function renderFeedbackPdf(kind: FeedbackResponse, items: FeedbackItem[], data: WeeklyData): Promise<Buffer> {
-  const K = KINDS[kind];
+  const noun = periodOf(data).noun;
+  const thisPeriod = (t: string) => t.replace("this week", `this ${noun}`);
+  const K = { ...KINDS[kind], lead: thisPeriod(KINDS[kind].lead), empty: thisPeriod(KINDS[kind].empty) };
   const logo = await loadLogo();
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
   const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight();
@@ -43,7 +45,7 @@ export async function renderFeedbackPdf(kind: FeedbackResponse, items: FeedbackI
   doc.setFillColor(...K.accent).roundedRect(M, y - 4, 2.2, 14, 1, 1, "F");
   doc.setFont("helvetica", "bold").setFontSize(17).setTextColor(...INDIGO_D).text(K.title, M + 7, y + 5.6);
   y += 18;
-  const lines = doc.setFont("helvetica", "normal").setFontSize(9.5).splitTextToSize(`${K.lead} Week of ${dLong(data.start)} to ${dLong(data.endDay)}.`, CW) as string[];
+  const lines = doc.setFont("helvetica", "normal").setFontSize(9.5).splitTextToSize(`${K.lead} ${dLong(data.start)} to ${dLong(data.endDay)}.`, CW) as string[];
   doc.setTextColor(...MUTE);
   lines.forEach((ln, i) => doc.text(ln, M, y + i * 4.6));
   y += lines.length * 4.6 + 4;
@@ -58,7 +60,7 @@ export async function renderFeedbackPdf(kind: FeedbackResponse, items: FeedbackI
   const T = totalsOf(data);
   const all = data.feedback ?? [];
   const n = (r: FeedbackResponse) => all.filter((f) => f.response === r).length;
-  heading("Week at a glance");
+  heading(`${noun.charAt(0).toUpperCase() + noun.slice(1)} at a glance`);
   doc.setFont("helvetica", "normal").setFontSize(9).setTextColor(...MUTE).text(`Enquiries logged ${dLong(data.start)} to ${dLong(data.endDay)} · this PDF: ${K.title.toLowerCase()}`, M, y);
   y += 6;
   const kpis: [string, number, RGB, FeedbackResponse | null][] = [
@@ -102,7 +104,7 @@ export async function renderFeedbackPdf(kind: FeedbackResponse, items: FeedbackI
   }
 
   heading(K.title);
-  doc.setFont("helvetica", "normal").setFontSize(9).setTextColor(...MUTE).text(items.length ? `${items.length} ${items.length === 1 ? "entry" : "entries"} this week, with the remarks and who recorded them.` : K.empty, M, y);
+  doc.setFont("helvetica", "normal").setFontSize(9).setTextColor(...MUTE).text(items.length ? `${items.length} ${items.length === 1 ? "entry" : "entries"} this ${noun}, with the remarks and who recorded them.` : K.empty, M, y);
   y += 4;
 
   if (!items.length) {
@@ -151,7 +153,7 @@ export async function renderFeedbackPdf(kind: FeedbackResponse, items: FeedbackI
     doc.setFont("helvetica", "bold").setFontSize(15).setTextColor(255, 255, 255).text(COMPANY_NAME, M + 23, 16.5);
     doc.setFontSize(7.5).setTextColor(199, 210, 254).text(APP_NAME.toUpperCase(), M + 23, 22, { charSpace: 0.4 });
     doc.setFontSize(9).setTextColor(255, 255, 255).text(RESPONSE_LABEL[kind].toUpperCase(), W - M, 15, { align: "right" });
-    doc.setFont("helvetica", "normal").setTextColor(224, 231, 255).text(`Week of ${dShort(data.start)} - ${dLong(data.endDay)}`, W - M, 20.5, { align: "right" });
+    doc.setFont("helvetica", "normal").setTextColor(224, 231, 255).text(periodTitle(data), W - M, 20.5, { align: "right" });
     doc.setDrawColor(...LINE).setLineWidth(0.2).line(M, H - 14, W - M, H - 14);
     doc.setFontSize(7.5).setTextColor(...MUTE)
       .text(`${COMPANY_NAME} · ${APP_NAME} · Confidential, for management use`, M, H - 9)

@@ -2,6 +2,7 @@ import { NextResponse, after } from "next/server";
 import { runInactivityCheckIfDue } from "@/lib/inactivity";
 import { runDailyReminderJobs } from "@/lib/inactivity-reminder";
 import { runWeeklyReportIfDue } from "@/lib/weekly-report";
+import { runPeriodReportsIfDue } from "@/lib/period-report";
 import { prisma } from "@/lib/db";
 import { withAuth } from "@/lib/with-auth";
 import { isDivisionScoped } from "@/lib/roles";
@@ -35,6 +36,7 @@ export async function GET() {
     after(() => runDailyReminderJobs()); // daily 10:15 / 10:30 / 10:40 IST reminder emails
     after(() => runInactivityCheckIfDue()); // daily 10:30 IST check, runs once, after the response
     after(() => runWeeklyReportIfDue()); // Monday 10:00 IST weekly report, sent once
+    after(() => runPeriodReportsIfDue()); // 1st of the month 10:00 IST monthly / half-yearly / yearly reports, each sent once
     const { divisions, ...rest } = user;
     const list = !isDivisionScoped(rest.role)
       ? await prisma.division.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { name: "asc" } })

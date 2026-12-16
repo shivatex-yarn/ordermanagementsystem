@@ -27,9 +27,19 @@ export type WeeklySection = {
   byDivision: { name: string; count: number }[];
   attention: string[];
 };
+/** Which report this is. The weekly one is the default; the others reuse the same layout over a longer period. */
+export type ReportPeriod = "WEEKLY" | "MONTHLY" | "HALF_YEARLY" | "YEARLY";
+export const PERIODS: Record<ReportPeriod, { name: string; noun: string; file: string; when: string }> = {
+  WEEKLY: { name: "Weekly", noun: "week", file: "Weekly", when: "Sent every Monday at 10:00 AM IST." },
+  MONTHLY: { name: "Monthly", noun: "month", file: "Monthly", when: "Sent on the 1st of every month at 10:00 AM IST." },
+  HALF_YEARLY: { name: "Half-yearly", noun: "half year", file: "Half-Yearly", when: "Sent on 1 July (January to June) and 1 January (July to December) at 10:00 AM IST." },
+  YEARLY: { name: "Yearly", noun: "year", file: "Yearly", when: "Sent on 1 January at 10:00 AM IST, covering the whole of last year." },
+};
 export type WeeklyData = {
+  /** Defaults to WEEKLY. */
+  period?: ReportPeriod;
   start: Date;
-  /** Last day shown (Sunday), not the exclusive end. */
+  /** Last day shown (Sunday for the weekly report), not the exclusive end. */
   endDay: Date;
   generatedAt: Date;
   sections: WeeklySection[];
@@ -52,6 +62,28 @@ const dShort = (d: Date) => d.toLocaleDateString("en-IN", { day: "2-digit", mont
 const dLong = (d: Date) => d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: IST });
 const dFull = (d: Date) => d.toLocaleDateString("en-IN", { weekday: "long", day: "2-digit", month: "short", year: "numeric", timeZone: IST });
 const weekLabel = (d: WeeklyData) => `${dShort(d.start)} - ${dLong(d.endDay)}`;
+const mon = (d: Date, month: "short" | "long" = "short") => d.toLocaleDateString("en-IN", { month, timeZone: IST });
+const yr = (d: Date) => d.toLocaleDateString("en-IN", { year: "numeric", timeZone: IST });
+export const periodOf = (d: WeeklyData) => PERIODS[d.period ?? "WEEKLY"];
+/** Short name of the period, for headers and subjects: "Week of 08 Dec - 14 Dec 2026", "November 2026", "Jul - Dec 2026", "Year 2026". */
+export function periodTitle(d: WeeklyData) {
+  switch (d.period ?? "WEEKLY") {
+    case "MONTHLY": return `${mon(d.start, "long")} ${yr(d.start)}`;
+    case "HALF_YEARLY": return `${mon(d.start)} - ${mon(d.endDay)} ${yr(d.endDay)}`;
+    case "YEARLY": return `Year ${yr(d.start)}`;
+    default: return `Week of ${weekLabel(d)}`;
+  }
+}
+/** The period in a sentence: "last week", "in November 2026", "from July to December 2026", "in 2026". */
+function periodPhrase(d: WeeklyData) {
+  switch (d.period ?? "WEEKLY") {
+    case "MONTHLY": return `in ${mon(d.start, "long")} ${yr(d.start)}`;
+    case "HALF_YEARLY": return `from ${mon(d.start, "long")} to ${mon(d.endDay, "long")} ${yr(d.endDay)}`;
+    case "YEARLY": return `in ${yr(d.start)}`;
+    default: return "last week";
+  }
+}
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const initials = (n: string) => n.split(/\s+/).filter(Boolean).map((x) => x[0]).join("").slice(0, 2).toUpperCase();
 const appUrl = () => (process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "") || "http://localhost:3000";
@@ -87,7 +119,7 @@ export const GLOSSARY: [string, string][] = [
 
 export function weeklyFileName(d: WeeklyData) {
   const f = (x: Date) => x.toLocaleDateString("en-GB", { day: "2-digit", month: "short", timeZone: IST }).replace(/\s/g, "");
-  return `Weekly-Enquiry-Report-${f(d.start)}-${f(d.endDay)}-${d.endDay.toLocaleDateString("en-GB", { year: "numeric", timeZone: IST })}.pdf`;
+  return `${periodOf(d).file}-Enquiry-Report-${f(d.start)}-${f(d.endDay)}-${d.endDay.toLocaleDateString("en-GB", { year: "numeric", timeZone: IST })}.pdf`;
 }
 
 export async function loadLogo(): Promise<string | null> {
@@ -123,7 +155,7 @@ export async function renderWeeklyPdf(data: WeeklyData): Promise<Buffer> {
   if (si > 0) { doc.addPage(); y = 47; }
   const T = totalsOf(sec);
   y = sectionBanner(sec.title, y + 3);
-  heading("Week at a glance", y, 14); y += 6;
+  heading(`${cap(periodOf(data).noun)} at a glance`, y, 14); y += 6;
   doc.setFont("helvetica", "normal").setFontSize(9.5).setTextColor(...MUTE)
     .text(`Enquiries logged ${dFull(data.start)} to ${dFull(data.endDay)} · Generated ${dFull(data.generatedAt)}, ${data.generatedAt.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", timeZone: IST })} IST`, M, y);
   y += 8;
@@ -207,7 +239,7 @@ export async function renderWeeklyPdf(data: WeeklyData): Promise<Buffer> {
     if (!p.rows.length) {
       doc.setFillColor(255, 241, 242).setDrawColor(254, 205, 211).setLineWidth(0.3).roundedRect(M, y, CW, 9, 2, 2, "FD");
       const last = p.lastEntry ? `Last entry ${p.lastEntry.orderNumber} on ${dLong(p.lastEntry.at)} (${Math.floor((data.generatedAt.getTime() - p.lastEntry.at.getTime()) / 864e5)} days ago).` : "No enquiry has been entered yet.";
-      doc.setFont("helvetica", "bold").setFontSize(8.5).setTextColor(190, 18, 60).text(`No enquiry entered this week. ${last}`, M + 4, y + 5.8);
+      doc.setFont("helvetica", "bold").setFontSize(8.5).setTextColor(190, 18, 60).text(`No enquiry entered this ${periodOf(data).noun}. ${last}`, M + 4, y + 5.8);
       y += 13;
       return;
     }
@@ -239,8 +271,8 @@ export async function renderWeeklyPdf(data: WeeklyData): Promise<Buffer> {
     if (logo) doc.addImage(logo, "PNG", M + 2, 10, 14, 14);
     doc.setFont("helvetica", "bold").setFontSize(15).setTextColor(255, 255, 255).text(COMPANY_NAME, M + 23, 16.5);
     doc.setFontSize(7.5).setTextColor(199, 210, 254).text(APP_NAME.toUpperCase(), M + 23, 22, { charSpace: 0.4 });
-    doc.setFontSize(9).setTextColor(255, 255, 255).text("WEEKLY ENQUIRY REPORT", W - M, 15, { align: "right" });
-    doc.setFont("helvetica", "normal").setTextColor(224, 231, 255).text(`Week of ${weekLabel(data)}`, W - M, 20.5, { align: "right" });
+    doc.setFontSize(9).setTextColor(255, 255, 255).text(`${periodOf(data).name.toUpperCase()} ENQUIRY REPORT`, W - M, 15, { align: "right" });
+    doc.setFont("helvetica", "normal").setTextColor(224, 231, 255).text(periodTitle(data), W - M, 20.5, { align: "right" });
     doc.setDrawColor(...LINE).setLineWidth(0.2).line(M, H - 14, W - M, H - 14);
     doc.setFontSize(7.5).setTextColor(...MUTE)
       .text(`${COMPANY_NAME} · ${APP_NAME} · Confidential, for management use`, M, H - 9)
@@ -255,7 +287,8 @@ const FONT = 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helv
 export function renderWeeklyEmail(data: WeeklyData, fileName: string): { subject: string; html: string; text: string } {
   const base = appUrl();
   const T = totalsOf(data);
-  const subject = `Weekly enquiry report: ${weekLabel(data)}`;
+  const P = periodOf(data);
+  const subject = `${P.name} enquiry report: ${data.period && data.period !== "WEEKLY" ? periodTitle(data) : weekLabel(data)}`;
   const kpi = (label: string, v: number, col: string) => `<td style="background:#f7f8fc;border:1px solid #e6e8f2;border-radius:12px;padding:12px 12px;width:20%;"><div style="font-size:9px;font-weight:800;letter-spacing:.08em;color:#667085;text-transform:uppercase;">${label}</div><div style="font-size:26px;font-weight:800;color:${col};">${v}</div></td>`;
   const cell = "border-top:1px solid #e6e8f2;";
   const block = (sec: WeeklySection) => {
@@ -285,9 +318,9 @@ export function renderWeeklyEmail(data: WeeklyData, fileName: string): { subject
   const otherItems = fb.filter((x) => x.response !== "CANT_PROCEED");
   const chip = (label: string, n: number, t: { bg: string; fg: string }) => `<span style="display:inline-block;margin:0 6px 6px 0;padding:3px 11px;border-radius:999px;background:${t.bg};color:${t.fg};font-size:12px;font-weight:700;">${esc(label)} ${n}</span>`;
   const cantHtml = `<tr><td style="padding:22px 28px 0;"><div style="background:#f7f8fc;border:1px solid #e6e8f2;border-radius:12px;padding:16px 18px;">
-<div style="font-size:15px;font-weight:800;color:#101828;">Client feedback <span style="font-weight:600;color:#667085;">(this week: ${fb.length})</span></div>
+<div style="font-size:15px;font-weight:800;color:#101828;">Client feedback <span style="font-weight:600;color:#667085;">(this ${P.noun}: ${fb.length})</span></div>
 <div style="margin-top:10px;">${(["ACCEPTED", "NEGOTIATING", "DECLINED", "CANT_PROCEED"] as FeedbackResponse[]).map((r) => chip(RESPONSE_LABEL[r], count(r), tone[r])).join("")}</div>
-${fb.length ? "" : `<div style="margin-top:4px;font-size:13px;color:#667085;">No client feedback this week.</div>`}
+${fb.length ? "" : `<div style="margin-top:4px;font-size:13px;color:#667085;">No client feedback this ${P.noun}.</div>`}
 </div></td></tr>
 ${cantItems.length ? `<tr><td style="padding:14px 28px 0;"><div style="background:#fff1f2;border:1px solid #fecdd3;border-radius:12px;padding:16px 18px;">
 <div style="font-size:15px;font-weight:800;color:#9f1239;">Client accepted, but we can't proceed <span style="font-weight:600;color:#be123c;">(${cantItems.length})</span></div>
@@ -301,22 +334,22 @@ ${otherItems.slice(0, MAX_FB).map(fbCard).join("")}${otherItems.length > MAX_FB 
   const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${esc(subject)}</title></head>
 <body style="margin:0;padding:0;background:#f3f4fb;">
-<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">${T.logged} enquiries logged last week. Full report attached as PDF.</div>
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">${T.logged} enquiries logged ${periodPhrase(data)}. Full report attached as PDF.</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f4fb;padding:32px 12px;font-family:${FONT};-webkit-font-smoothing:antialiased;"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#fff;border-radius:20px;overflow:hidden;border:1px solid #e6e8f2;">
 <tr><td style="background:#4f46e5;padding:22px 28px;"><table role="presentation" cellpadding="0" cellspacing="0"><tr>
 <td style="width:44px;height:44px;background:#fff;border-radius:12px;text-align:center;vertical-align:middle;"><img src="${base}/company-logo.png" width="34" height="34" alt="" style="display:inline-block;border:0;vertical-align:middle;"></td>
 <td style="padding-left:14px;vertical-align:middle;"><div style="font-size:16px;font-weight:800;color:#fff;">${esc(COMPANY_NAME)}</div><div style="font-size:11px;font-weight:600;color:#c7d2fe;letter-spacing:.14em;text-transform:uppercase;margin-top:2px;">${esc(APP_NAME)}</div></td></tr></table></td></tr>
-<tr><td style="padding:34px 28px 6px;"><span style="display:inline-block;padding:4px 12px;border-radius:999px;background:#eef0ff;color:#4338ca;font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;">Weekly report</span>
-<div style="font-size:30px;font-weight:800;color:#101828;letter-spacing:-.025em;margin:14px 0 6px;line-height:1.15;">Enquiries, ${esc(weekLabel(data))}</div>
-<p style="margin:0;font-size:15px;line-height:1.65;color:#667085;">Good morning. The team logged <b style="color:#101828;">${T.logged} ${T.logged === 1 ? "enquiry" : "enquiries"}</b> last week, shown separately for each organization below. The full report with each person's enquiries is attached as a PDF.</p></td></tr>
+<tr><td style="padding:34px 28px 6px;"><span style="display:inline-block;padding:4px 12px;border-radius:999px;background:#eef0ff;color:#4338ca;font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;">${esc(P.name)} report</span>
+<div style="font-size:30px;font-weight:800;color:#101828;letter-spacing:-.025em;margin:14px 0 6px;line-height:1.15;">Enquiries, ${esc(data.period && data.period !== "WEEKLY" ? periodTitle(data) : weekLabel(data))}</div>
+<p style="margin:0;font-size:15px;line-height:1.65;color:#667085;">Good morning. The team logged <b style="color:#101828;">${T.logged} ${T.logged === 1 ? "enquiry" : "enquiries"}</b> ${esc(periodPhrase(data))}, shown separately for each organization below. The full report with each person's enquiries is attached as a PDF.</p></td></tr>
 ${sectionsHtml}
 <tr><td style="padding:22px 28px 0;"><div style="background:#f7f8fc;border:1px solid #e6e8f2;border-radius:12px;padding:16px 18px;font-size:13px;line-height:1.6;color:#344054;"><div style="font-size:13px;font-weight:800;color:#101828;margin-bottom:8px;">What the numbers mean</div>${GLOSSARY.map(([k, v]) => `<div style="margin:0 0 6px;"><b style="color:#4338ca;">${k}</b> &mdash; ${esc(v)}</div>`).join("")}</div></td></tr>
 <tr><td style="padding:22px 28px 30px;"><table role="presentation" cellpadding="0" cellspacing="0"><tr>
 <td style="background:#4f46e5;border-radius:12px;"><a href="${base}/overview" style="display:inline-block;padding:13px 22px;font-size:14px;font-weight:700;color:#fff;text-decoration:none;">Open the dashboard</a></td>
 <td style="padding-left:12px;font-size:12px;color:#667085;">5 PDFs attached: the full report (${esc(fileName)}), and one each for accepted, negotiating, declined, and accepted but we can't proceed.</td></tr></table></td></tr>
 </table>
-<p style="font-size:12px;color:#a1a1aa;max-width:600px;margin:18px 0 0;text-align:left;">Sent every Monday at 10:00 AM IST. This is an automated message from ${esc(COMPANY_NAME)}.</p>
+<p style="font-size:12px;color:#a1a1aa;max-width:600px;margin:18px 0 0;text-align:left;">${esc(P.when)} This is an automated message from ${esc(COMPANY_NAME)}.</p>
 </td></tr></table></body></html>`;
   const text = [
     subject, "",
@@ -326,7 +359,7 @@ ${sectionsHtml}
       ...sec.people.map((p) => { const c = countsOf(p.rows); return `${p.name}: ${c.priced} priced, ${c.samples} samples, ${c.justEnquiries} enquiry only, ${c.accepted} accepted, ${c.declined} declined, ${c.negotiating} negotiating`; }),
       ...(sec.attention.length ? ["Needs attention:", ...sec.attention.map((a) => `- ${a}`)] : []),
     ]),
-    "", `CLIENT FEEDBACK (this week: ${fb.length})`,
+    "", `CLIENT FEEDBACK (this ${P.noun}: ${fb.length})`,
     ...(fb.length ? fb.map((c) => `${c.orderNumber} · ${c.client} (${c.division}, ${dShort(c.at)}) - ${RESPONSE_LABEL[c.response]}${c.reason ? ` (${c.reason})` : ""}: ${c.details || "No remarks."} [by ${c.by}]`) : ["None."]),
     "", "WHAT THE NUMBERS MEAN", ...GLOSSARY.map(([k, v]) => `${k}: ${v}`),
     "", `Attached: the full report (${fileName}) and one PDF each for accepted, negotiating, declined, and accepted but we can't proceed.`,
