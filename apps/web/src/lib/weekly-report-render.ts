@@ -86,6 +86,14 @@ function periodPhrase(d: WeeklyData) {
   }
 }
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** Shortens text with "..." so it fits in `width` mm at the document's current font and size. */
+export function fitText(doc: jsPDF, text: string, width: number) {
+  if (doc.getTextWidth(text) <= width) return text;
+  let t = text;
+  while (t.length > 1 && doc.getTextWidth(`${t}...`) > width) t = t.slice(0, -1);
+  return `${t.trimEnd()}...`;
+}
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const initials = (n: string) => n.split(/\s+/).filter(Boolean).map((x) => x[0]).join("").slice(0, 2).toUpperCase();
 const appUrl = () => (process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "") || "http://localhost:3000";
@@ -158,9 +166,10 @@ export async function renderWeeklyPdf(data: WeeklyData): Promise<Buffer> {
   const T = totalsOf(sec);
   y = sectionBanner(sec.title, y + 3);
   heading(`${cap(periodOf(data).noun)} at a glance`, y, 14); y += 6;
-  doc.setFont("helvetica", "normal").setFontSize(9.5).setTextColor(...MUTE)
-    .text(`Enquiries logged ${dFull(data.start)} to ${dFull(data.endDay)} · Generated ${dFull(data.generatedAt)}, ${data.generatedAt.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", timeZone: IST })} IST`, M, y);
-  y += 8;
+  const sub = doc.setFont("helvetica", "normal").setFontSize(9.5).splitTextToSize(`Enquiries logged ${dFull(data.start)} to ${dFull(data.endDay)} · Generated ${dFull(data.generatedAt)}, ${data.generatedAt.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", timeZone: IST })} IST`, CW) as string[];
+  doc.setTextColor(...MUTE);
+  sub.forEach((ln, i) => doc.text(ln, M, y + i * 4.6));
+  y += (sub.length - 1) * 4.6 + 8;
   const kpis: [string, number, RGB][] = [["Priced", T.priced, [55, 138, 221]], ["Samples given", T.samples, [124, 58, 237]], ["Accepted", T.accepted, [27, 175, 122]], ["Declined", T.declined, [152, 162, 179]], ["Negotiating", T.negotiating, [237, 161, 0]], ["Enquiry only", T.justEnquiries, [100, 116, 139]]];
   const gap = 3, kw = (CW - gap * 5) / 6;
   kpis.forEach(([label, v, col], i) => {
@@ -178,11 +187,13 @@ export async function renderWeeklyPdf(data: WeeklyData): Promise<Buffer> {
     head: [["Person", "Divisions", "Priced", "Samples", "Enquiry only", "Accepted", "Declined", "Negotiating"]],
     body: sec.people.map((p) => { const c = countsOf(p.rows); return [p.name, p.divisions.join(", ") || "-", String(c.priced), String(c.samples), String(c.justEnquiries), String(c.accepted), String(c.declined), String(c.negotiating)]; }),
     theme: "plain",
-    styles: { font: "helvetica", fontSize: 9, cellPadding: { top: 2.6, bottom: 2.6, left: 3, right: 3 }, textColor: INK, lineColor: LINE, lineWidth: { bottom: 0.2 }, valign: "middle" },
-    headStyles: { fillColor: INDIGO, textColor: [255, 255, 255], fontStyle: "bold", fontSize: 7.5, lineWidth: 0 },
+    styles: { font: "helvetica", fontSize: 9, cellPadding: { top: 2.8, bottom: 2.8, left: 3, right: 3 }, textColor: INK, lineColor: LINE, lineWidth: { bottom: 0.2 }, valign: "middle", overflow: "linebreak" },
+    headStyles: { fillColor: INDIGO, textColor: [255, 255, 255], fontStyle: "bold", fontSize: 7, lineWidth: 0, valign: "middle" },
     alternateRowStyles: { fillColor: SOFT },
-    columnStyles: { 0: { fontStyle: "bold", cellWidth: 38 }, 1: { textColor: MUTE, cellWidth: 48 }, 2: { halign: "center" }, 3: { halign: "center" }, 4: { halign: "center" }, 5: { halign: "center" }, 6: { halign: "center" }, 7: { halign: "center" } },
+    // Person and divisions take 72 mm; the six counts share the rest (about 17.7 mm each), wide enough for "Negotiating" on one line.
+    columnStyles: { 0: { fontStyle: "bold", cellWidth: 40 }, 1: { textColor: MUTE, cellWidth: 32, fontSize: 8 }, 2: { halign: "center" }, 3: { halign: "center" }, 4: { halign: "center" }, 5: { halign: "center" }, 6: { halign: "center" }, 7: { halign: "center" } },
     didParseCell: (h) => {
+      if (h.column.index >= 2) h.cell.styles.cellPadding = { top: 2.8, bottom: 2.8, left: 1, right: 1 };
       if (h.section === "head" && h.column.index >= 2) h.cell.styles.halign = "center";
     },
   });
@@ -198,14 +209,19 @@ export async function renderWeeklyPdf(data: WeeklyData): Promise<Buffer> {
     y += h + 10;
   }
 
+  if (y + 14 > H - 20) { doc.addPage(); y = 47; }
   heading("Enquiries by division", y); y += 7;
   const mx = Math.max(1, ...sec.byDivision.map((b) => b.count));
+  doc.setFont("helvetica", "normal").setFontSize(8.5);
+  const labelW = Math.min(62, Math.max(24, ...sec.byDivision.map((b) => doc.getTextWidth(b.name)))) + 4;
+  const barW = CW - labelW - 12;
   sec.byDivision.forEach((b) => {
-    doc.setFont("helvetica", "normal").setFontSize(8.5).setTextColor(...MUTE).text(b.name, M, y + 2.2);
-    doc.setFillColor(...LINE).roundedRect(M + 28, y - 0.8, 110, 4, 2, 2, "F");
-    if (b.count) doc.setFillColor(...INDIGO).roundedRect(M + 28, y - 0.8, Math.max(4, (110 * b.count) / mx), 4, 2, 2, "F");
-    doc.setFont("helvetica", "bold").setTextColor(...INK).text(String(b.count), M + 141, y + 2.2);
-    y += 7;
+    if (y + 7 > H - 20) { doc.addPage(); y = 47; }
+    doc.setFont("helvetica", "normal").setFontSize(8.5).setTextColor(...MUTE).text(fitText(doc, b.name, labelW - 4), M, y + 2.2);
+    doc.setFillColor(...LINE).roundedRect(M + labelW, y - 0.8, barW, 4, 2, 2, "F");
+    if (b.count) doc.setFillColor(...INDIGO).roundedRect(M + labelW, y - 0.8, Math.max(4, (barW * b.count) / mx), 4, 2, 2, "F");
+    doc.setFont("helvetica", "bold").setTextColor(...INK).text(String(b.count), M + CW, y + 2.2, { align: "right" });
+    y += 7.5;
   });
 
   y += 6;
@@ -228,21 +244,30 @@ export async function renderWeeklyPdf(data: WeeklyData): Promise<Buffer> {
   y = sectionBanner(sec.title, y + 3); heading("Enquiries by person", y, 14); y += 3;
   sec.people.forEach((p) => {
     const c = countsOf(p.rows);
-    const need = 14 + (p.rows.length ? 22 : 14);
-    if (y + need > H - 20) { doc.addPage(); y = 47; }
+    const textW = CW - 20;
+    const divLines = (doc.setFont("helvetica", "normal").setFontSize(8).splitTextToSize(p.divisions.join(", ") || "No division mapped", textW) as string[]).slice(0, 2);
+    const boxH = 7 + 5 + divLines.length * 3.8 + 4.6 + 2;
+    if (y + 6 + boxH + (p.rows.length ? 22 : 14) > H - 20) { doc.addPage(); y = 47; }
     y += 6;
-    doc.setFillColor(...TINT).roundedRect(M, y, CW, 13, 3, 3, "F");
-    doc.setFillColor(...INDIGO).circle(M + 7, y + 6.5, 4.6, "F");
-    doc.setFont("helvetica", "bold").setFontSize(8.5).setTextColor(255, 255, 255).text(initials(p.name), M + 7, y + 7.6, { align: "center" });
-    doc.setFontSize(11).setTextColor(...INK).text(p.name, M + 14, y + 5.6);
-    doc.setFont("helvetica", "normal").setFontSize(8).setTextColor(...MUTE).text(p.divisions.join(", ") || "No division mapped", M + 14, y + 10.2);
-    doc.setFont("helvetica", "bold").setFontSize(8.5).setTextColor(...INDIGO_D).text(`${c.priced} priced · ${c.samples} samples · ${c.justEnquiries} enquiry only · ${c.accepted} accepted · ${c.declined} declined · ${c.negotiating} negotiating`, W - M - 4, y + 7.8, { align: "right" });
-    y += 15;
+    doc.setFillColor(...TINT).roundedRect(M, y, CW, boxH, 3, 3, "F");
+    doc.setFillColor(...INDIGO).circle(M + 8, y + boxH / 2, 4.6, "F");
+    doc.setFont("helvetica", "bold").setFontSize(8.5).setTextColor(255, 255, 255).text(initials(p.name), M + 8, y + boxH / 2 + 1.1, { align: "center" });
+    let ty = y + 6.2;
+    doc.setFontSize(11).setTextColor(...INK).text(fitText(doc, p.name, textW), M + 16, ty);
+    ty += 4.6;
+    doc.setFont("helvetica", "normal").setFontSize(8).setTextColor(...MUTE);
+    divLines.forEach((ln) => { doc.text(ln, M + 16, ty); ty += 3.8; });
+    ty += 0.8;
+    doc.setFont("helvetica", "bold").setFontSize(8).setTextColor(...INDIGO_D).text(fitText(doc, `${p.rows.length} logged · ${c.priced} priced · ${c.samples} samples · ${c.justEnquiries} enquiry only · ${c.accepted} accepted · ${c.declined} declined · ${c.negotiating} negotiating`, textW), M + 16, ty);
+    y += boxH + 3;
     if (!p.rows.length) {
-      doc.setFillColor(255, 241, 242).setDrawColor(254, 205, 211).setLineWidth(0.3).roundedRect(M, y, CW, 9, 2, 2, "FD");
       const last = p.lastEntry ? `Last entry ${p.lastEntry.orderNumber} on ${dLong(p.lastEntry.at)} (${Math.floor((data.generatedAt.getTime() - p.lastEntry.at.getTime()) / 864e5)} days ago).` : "No enquiry has been entered yet.";
-      doc.setFont("helvetica", "bold").setFontSize(8.5).setTextColor(190, 18, 60).text(`No enquiry entered this ${periodOf(data).noun}. ${last}`, M + 4, y + 5.8);
-      y += 13;
+      const msg = doc.setFont("helvetica", "bold").setFontSize(8.5).splitTextToSize(`No enquiry entered this ${periodOf(data).noun}. ${last}`, CW - 8) as string[];
+      const mh = 4.6 + msg.length * 4.2;
+      doc.setFillColor(255, 241, 242).setDrawColor(254, 205, 211).setLineWidth(0.3).roundedRect(M, y, CW, mh, 2, 2, "FD");
+      doc.setTextColor(190, 18, 60);
+      msg.forEach((ln, i) => doc.text(ln, M + 4, y + 5.6 + i * 4.2));
+      y += mh + 6;
       return;
     }
     autoTable(doc, {
@@ -250,9 +275,10 @@ export async function renderWeeklyPdf(data: WeeklyData): Promise<Buffer> {
       head: [["Enquiry", "Date", "Client / division", "Product required", "Status", "Price", "Client feedback"]],
       body: p.rows.map((r) => [r.orderNumber, dShort(r.enquiryDate), `${r.client}\n${r.division}`, r.product, r.statusLabel, r.price, r.response]),
       theme: "plain",
-      styles: { font: "helvetica", fontSize: 8, cellPadding: { top: 2.4, bottom: 2.4, left: 2, right: 2 }, textColor: INK, lineColor: LINE, lineWidth: { bottom: 0.2 }, valign: "top", overflow: "linebreak" },
-      headStyles: { textColor: MUTE, fontStyle: "bold", fontSize: 7, lineWidth: { bottom: 0.2 } },
-      columnStyles: { 0: { cellWidth: 18, fontStyle: "bold", textColor: INDIGO_D }, 1: { cellWidth: 12 }, 2: { cellWidth: 28 }, 3: { cellWidth: 34 }, 4: { cellWidth: 23, fontStyle: "bold", fontSize: 7.2 }, 5: { cellWidth: 22 }, 6: { textColor: [52, 64, 84] } },
+      rowPageBreak: "avoid",
+      styles: { font: "helvetica", fontSize: 8, cellPadding: { top: 3, bottom: 3, left: 2, right: 2 }, textColor: INK, lineColor: LINE, lineWidth: { bottom: 0.2 }, valign: "top", overflow: "linebreak" },
+      headStyles: { textColor: MUTE, fontStyle: "bold", fontSize: 7, lineWidth: { bottom: 0.2 }, valign: "bottom" },
+      columnStyles: { 0: { cellWidth: 20, fontStyle: "bold", textColor: INDIGO_D }, 1: { cellWidth: 15 }, 2: { cellWidth: 28 }, 3: { cellWidth: 32 }, 4: { cellWidth: 22, fontStyle: "bold", fontSize: 7.2 }, 5: { cellWidth: 24 }, 6: { textColor: [52, 64, 84] } },
       didParseCell: (h) => {
         if (h.section === "body" && h.column.index === 4) {
           const tone = p.rows[h.row.index]?.tone ?? "grey";
@@ -260,7 +286,7 @@ export async function renderWeeklyPdf(data: WeeklyData): Promise<Buffer> {
         }
       },
     });
-    y = lastY() + 4;
+    y = lastY() + 6;
   });
   });
 

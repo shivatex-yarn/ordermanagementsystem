@@ -55,7 +55,7 @@ async function buildSection(title: string, orders: OrderRow[], marketers: Market
 
   for (const o of orders) {
     const { label, tone } = describe(o);
-    const price = o.pricePerUnit ? `Rs ${Number(o.pricePerUnit.toString()).toLocaleString("en-IN", { minimumFractionDigits: 2 })} / ${o.priceUnit ?? "unit"}` : "-";
+    const price = o.pricePerUnit ? `Rs ${Number(o.pricePerUnit.toString()).toLocaleString("en-IN", { minimumFractionDigits: 2 })}\nper ${o.priceUnit ?? "unit"}` : "-";
     // The client's feedback in full (long remarks are cut at 400 characters so one enquiry can't fill a page).
     const fb = (o.clientFeedback ?? "").trim();
     const response = o.clientResponse

@@ -6,7 +6,7 @@
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import { APP_NAME, COMPANY_NAME } from "@/lib/branding";
-import { GLOSSARY, loadLogo, periodOf, periodTitle, totalsOf, type WeeklyData } from "@/lib/weekly-report-render";
+import { GLOSSARY, fitText, loadLogo, periodOf, periodTitle, totalsOf, type WeeklyData } from "@/lib/weekly-report-render";
 import { RESPONSE_LABEL, type FeedbackItem, type FeedbackResponse } from "@/lib/feedback-report";
 
 type RGB = [number, number, number];
@@ -51,8 +51,8 @@ export async function renderFeedbackPdf(kind: FeedbackResponse, items: FeedbackI
   y += lines.length * 4.6 + 4;
 
   const heading = (text: string) => {
-    if (y + 20 > H - 20) { doc.addPage(); y = 47; }
-    doc.setFont("helvetica", "bold").setFontSize(14).setTextColor(...INK).text(text, M, y); y += 6;
+    if (y + 24 > H - 20) { doc.addPage(); y = 47; }
+    doc.setFont("helvetica", "bold").setFontSize(14).setTextColor(...INK).text(text, M, y); y += 7;
   };
   const need = (h: number) => { if (y + h > H - 20) { doc.addPage(); y = 47; } };
 
@@ -61,8 +61,10 @@ export async function renderFeedbackPdf(kind: FeedbackResponse, items: FeedbackI
   const all = data.feedback ?? [];
   const n = (r: FeedbackResponse) => all.filter((f) => f.response === r).length;
   heading(`${noun.charAt(0).toUpperCase() + noun.slice(1)} at a glance`);
-  doc.setFont("helvetica", "normal").setFontSize(9).setTextColor(...MUTE).text(`Enquiries logged ${dLong(data.start)} to ${dLong(data.endDay)} · this PDF: ${K.title.toLowerCase()}`, M, y);
-  y += 6;
+  doc.setFont("helvetica", "normal").setFontSize(9).setTextColor(...MUTE);
+  const sub = doc.splitTextToSize(`Enquiries logged ${dLong(data.start)} to ${dLong(data.endDay)} · this PDF: ${K.title.toLowerCase()}`, CW) as string[];
+  sub.forEach((ln, i) => doc.text(ln, M, y + i * 4.4));
+  y += (sub.length - 1) * 4.4 + 6;
   const kpis: [string, number, RGB, FeedbackResponse | null][] = [
     ["Logged", T.logged, [79, 70, 229], null], ["Priced", T.priced, [55, 138, 221], null], ["Samples given", T.samples, [124, 58, 237], null], ["Enquiry only", T.justEnquiries, [102, 112, 133], null],
     ["Accepted", n("ACCEPTED"), [27, 175, 122], "ACCEPTED"], ["Negotiating", n("NEGOTIATING"), [237, 161, 0], "NEGOTIATING"], ["Declined", n("DECLINED"), [152, 162, 179], "DECLINED"], ["Accepted, can't proceed", n("CANT_PROCEED"), [225, 29, 72], "CANT_PROCEED"],
@@ -73,10 +75,11 @@ export async function renderFeedbackPdf(kind: FeedbackResponse, items: FeedbackI
     const mine = r === kind;
     doc.setFillColor(...(mine ? TINT : SOFT)).setDrawColor(...(mine ? col : LINE)).setLineWidth(mine ? 0.6 : 0.25).roundedRect(x, yy, kw, 20, 3, 3, "FD");
     doc.setFillColor(...col).roundedRect(x + 0.1, yy + 4, 1.2, 12, 0.6, 0.6, "F");
-    doc.setFont("helvetica", "bold").setFontSize(6.6).setTextColor(...MUTE).text(label.toUpperCase(), x + 5, yy + 7.5, { maxWidth: kw - 7 });
+    doc.setFont("helvetica", "bold").setFontSize(6.6).setTextColor(...MUTE);
+    doc.text(fitText(doc, label.toUpperCase(), kw - 7), x + 5, yy + 7.5);
     doc.setFontSize(16).setTextColor(...INK).text(String(v), x + 5, yy + 16);
   });
-  y += 2 * 20 + gap + 8;
+  y += 2 * 20 + gap + 12;
 
   /* Bars: how this week's entries split by division, by person and (can't proceed) by reason. */
   const bars = (title: string, entries: [string, number][]) => {
@@ -84,13 +87,13 @@ export async function renderFeedbackPdf(kind: FeedbackResponse, items: FeedbackI
     heading(title);
     const max = Math.max(...entries.map((e) => e[1]));
     entries.forEach(([label, c]) => {
-      need(7);
-      doc.setFont("helvetica", "normal").setFontSize(8.5).setTextColor(...MUTE).text(label, M, y + 3.2, { maxWidth: 50 });
+      need(7.5);
+      doc.setFont("helvetica", "normal").setFontSize(8.5).setTextColor(...MUTE).text(fitText(doc, label, 50), M, y + 3.2);
       doc.setFillColor(...K.accent).roundedRect(M + 54, y, Math.max(2, ((CW - 66) * c) / max), 4.4, 2.2, 2.2, "F");
-      doc.setFont("helvetica", "bold").setTextColor(...INK).text(String(c), M + CW - 4, y + 3.4, { align: "right" });
-      y += 7;
+      doc.setFont("helvetica", "bold").setTextColor(...INK).text(String(c), M + CW, y + 3.4, { align: "right" });
+      y += 7.5;
     });
-    y += 4;
+    y += 9;
   };
   const tally = (key: (i: FeedbackItem) => string) => {
     const m = new Map<string, number>();
@@ -105,28 +108,30 @@ export async function renderFeedbackPdf(kind: FeedbackResponse, items: FeedbackI
 
   heading(K.title);
   doc.setFont("helvetica", "normal").setFontSize(9).setTextColor(...MUTE).text(items.length ? `${items.length} ${items.length === 1 ? "entry" : "entries"} this ${noun}, with the remarks and who recorded them.` : K.empty, M, y);
-  y += 4;
+  y += 5;
 
   if (!items.length) {
     doc.setFont("helvetica", "normal").setFontSize(11).setTextColor(...MUTE).text(K.empty, M, y + 6);
   } else {
     const head = kind === "CANT_PROCEED"
-      ? ["Enquiry", "Date", "Client / division", "Product required", "Reason", K.remarks, "Recorded by"]
-      : ["Enquiry", "Date", "Client / division", "Product required", K.remarks, "Recorded by"];
+      ? ["Enquiry", "Date", "Client / division", "Product required", "Reason", `${K.remarks} / recorded by`]
+      : ["Enquiry", "Date", "Client / division", "Product required", `${K.remarks} / recorded by`];
     const clientCell = (i: FeedbackItem) => `${i.client}\n${i.division}`;
     const productCell = (i: FeedbackItem) => (i.product ? (i.product.length > 300 ? `${i.product.slice(0, 300)}...` : i.product) : "-");
+    const remarksCell = (i: FeedbackItem) => `${i.details || "No remarks."}\n\nRecorded by ${i.by}`;
     autoTable(doc, {
       startY: y, margin: { left: M, right: M, top: 42 },
       head: [head],
       body: items.map((i) => kind === "CANT_PROCEED"
-        ? [i.orderNumber, dShort(i.at), clientCell(i), productCell(i), i.reason ?? "-", i.details || "No remarks.", i.by]
-        : [i.orderNumber, dShort(i.at), clientCell(i), productCell(i), i.details || "No remarks.", i.by]),
+        ? [i.orderNumber, dShort(i.at), clientCell(i), productCell(i), i.reason ?? "-", remarksCell(i)]
+        : [i.orderNumber, dShort(i.at), clientCell(i), productCell(i), remarksCell(i)]),
       theme: "plain",
-      styles: { font: "helvetica", fontSize: 8, cellPadding: { top: 2.6, bottom: 2.6, left: 2, right: 2 }, textColor: INK, lineColor: LINE, lineWidth: { bottom: 0.2 }, valign: "top", overflow: "linebreak" },
-      headStyles: { textColor: MUTE, fontStyle: "bold", fontSize: 7, lineWidth: { bottom: 0.2 } },
+      rowPageBreak: "avoid",
+      styles: { font: "helvetica", fontSize: 8, cellPadding: { top: 3, bottom: 3, left: 2, right: 2 }, textColor: INK, lineColor: LINE, lineWidth: { bottom: 0.2 }, valign: "top", overflow: "linebreak" },
+      headStyles: { textColor: MUTE, fontStyle: "bold", fontSize: 7, lineWidth: { bottom: 0.2 }, valign: "bottom" },
       columnStyles: kind === "CANT_PROCEED"
-        ? { 0: { cellWidth: 18, fontStyle: "bold", textColor: INDIGO_D }, 1: { cellWidth: 12 }, 2: { cellWidth: 26 }, 3: { cellWidth: 30 }, 4: { cellWidth: 22, fontStyle: "bold" }, 5: { cellWidth: "auto" }, 6: { cellWidth: 20 } }
-        : { 0: { cellWidth: 18, fontStyle: "bold", textColor: INDIGO_D }, 1: { cellWidth: 12 }, 2: { cellWidth: 28 }, 3: { cellWidth: 36 }, 4: { cellWidth: "auto" }, 5: { cellWidth: 22 } },
+        ? { 0: { cellWidth: 20, fontStyle: "bold", textColor: INDIGO_D }, 1: { cellWidth: 15 }, 2: { cellWidth: 30 }, 3: { cellWidth: 34 }, 4: { cellWidth: 24, fontStyle: "bold" }, 5: { cellWidth: "auto" } }
+        : { 0: { cellWidth: 20, fontStyle: "bold", textColor: INDIGO_D }, 1: { cellWidth: 15 }, 2: { cellWidth: 32 }, 3: { cellWidth: 40 }, 4: { cellWidth: "auto" } },
     });
     y = lastY() + 8;
   }
