@@ -111,27 +111,29 @@ export async function renderFeedbackPdf(kind: FeedbackResponse, items: FeedbackI
     doc.setFont("helvetica", "normal").setFontSize(11).setTextColor(...MUTE).text(K.empty, M, y + 6);
   } else {
     const head = kind === "CANT_PROCEED"
-      ? ["Enquiry", "Date", "Client", "Division", "Reason", K.remarks, "Recorded by"]
-      : ["Enquiry", "Date", "Client", "Division", K.remarks, "Recorded by"];
+      ? ["Enquiry", "Date", "Client / division", "Product required", "Reason", K.remarks, "Recorded by"]
+      : ["Enquiry", "Date", "Client / division", "Product required", K.remarks, "Recorded by"];
+    const clientCell = (i: FeedbackItem) => `${i.client}\n${i.division}`;
+    const productCell = (i: FeedbackItem) => (i.product ? (i.product.length > 300 ? `${i.product.slice(0, 300)}...` : i.product) : "-");
     autoTable(doc, {
       startY: y, margin: { left: M, right: M, top: 42 },
       head: [head],
       body: items.map((i) => kind === "CANT_PROCEED"
-        ? [i.orderNumber, dShort(i.at), i.client, i.division, i.reason ?? "-", i.details || "No remarks.", i.by]
-        : [i.orderNumber, dShort(i.at), i.client, i.division, i.details || "No remarks.", i.by]),
+        ? [i.orderNumber, dShort(i.at), clientCell(i), productCell(i), i.reason ?? "-", i.details || "No remarks.", i.by]
+        : [i.orderNumber, dShort(i.at), clientCell(i), productCell(i), i.details || "No remarks.", i.by]),
       theme: "plain",
       styles: { font: "helvetica", fontSize: 8, cellPadding: { top: 2.6, bottom: 2.6, left: 2, right: 2 }, textColor: INK, lineColor: LINE, lineWidth: { bottom: 0.2 }, valign: "top", overflow: "linebreak" },
       headStyles: { textColor: MUTE, fontStyle: "bold", fontSize: 7, lineWidth: { bottom: 0.2 } },
       columnStyles: kind === "CANT_PROCEED"
-        ? { 0: { cellWidth: 19, fontStyle: "bold", textColor: INDIGO_D }, 1: { cellWidth: 13 }, 2: { cellWidth: 28 }, 3: { cellWidth: 20 }, 4: { cellWidth: 22, fontStyle: "bold" }, 5: { cellWidth: "auto" }, 6: { cellWidth: 22 } }
-        : { 0: { cellWidth: 19, fontStyle: "bold", textColor: INDIGO_D }, 1: { cellWidth: 14 }, 2: { cellWidth: 32 }, 3: { cellWidth: 22 }, 4: { cellWidth: "auto" }, 5: { cellWidth: 24 } },
+        ? { 0: { cellWidth: 18, fontStyle: "bold", textColor: INDIGO_D }, 1: { cellWidth: 12 }, 2: { cellWidth: 26 }, 3: { cellWidth: 30 }, 4: { cellWidth: 22, fontStyle: "bold" }, 5: { cellWidth: "auto" }, 6: { cellWidth: 20 } }
+        : { 0: { cellWidth: 18, fontStyle: "bold", textColor: INDIGO_D }, 1: { cellWidth: 12 }, 2: { cellWidth: 28 }, 3: { cellWidth: 36 }, 4: { cellWidth: "auto" }, 5: { cellWidth: 22 } },
     });
     y = lastY() + 8;
   }
 
   /* What the words mean, same wording as the full report. */
   const GLOSS: [string, string][] = [...GLOSSARY, ["Accepted, can't proceed", "The client agreed, but we cannot take the enquiry forward (for example we can't develop it). The enquiry is closed, with the reason and details recorded."]];
-  const gl = GLOSS.map(([, v]) => doc.setFont("helvetica", "normal").setFontSize(8.4).splitTextToSize(v, CW - 40) as string[]);
+  const gl = GLOSS.map(([, v]) => doc.setFont("helvetica", "normal").setFontSize(8.4).splitTextToSize(v, CW - 52) as string[]);
   const gh = 14 + gl.reduce((t, l) => t + l.length * 4.2 + 2.4, 0);
   need(gh);
   doc.setFillColor(...SOFT).setDrawColor(...LINE).setLineWidth(0.25).roundedRect(M, y, CW, gh, 3, 3, "FD");
@@ -140,7 +142,7 @@ export async function renderFeedbackPdf(kind: FeedbackResponse, items: FeedbackI
   GLOSS.forEach(([k], i) => {
     doc.setFont("helvetica", "bold").setFontSize(8.4).setTextColor(...INDIGO_D).text(k, M + 5, gy);
     doc.setFont("helvetica", "normal").setTextColor(...MUTE);
-    gl[i].forEach((ln, j) => doc.text(ln, M + 35, gy + j * 4.2));
+    gl[i].forEach((ln, j) => doc.text(ln, M + 47, gy + j * 4.2));
     gy += gl[i].length * 4.2 + 2.4;
   });
 

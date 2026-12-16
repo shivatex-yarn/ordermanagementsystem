@@ -36,7 +36,7 @@ const loadOrders = (start: Date, end: Date) =>
     where: { createdAt: { gte: start, lt: end } },
     orderBy: [{ createdAt: "asc" }],
     select: {
-      id: true, orderNumber: true, enquiryDate: true, customerName: true, companyName: true, status: true, isSample: true, justEnquiry: true, sampleSentAt: true,
+      id: true, orderNumber: true, enquiryDate: true, customerName: true, companyName: true, productDetails: true, status: true, isSample: true, justEnquiry: true, sampleSentAt: true,
       pricePerUnit: true, priceUnit: true, pricedAt: true, clientResponse: true, clientFeedback: true,
       division: { select: { name: true } }, createdBy: { select: { id: true, name: true, organizationId: true, active: true } },
     },
@@ -56,11 +56,15 @@ async function buildSection(title: string, orders: OrderRow[], marketers: Market
   for (const o of orders) {
     const { label, tone } = describe(o);
     const price = o.pricePerUnit ? `Rs ${Number(o.pricePerUnit.toString()).toLocaleString("en-IN", { minimumFractionDigits: 2 })} / ${o.priceUnit ?? "unit"}` : "-";
+    // The client's feedback in full (long remarks are cut at 400 characters so one enquiry can't fill a page).
+    const fb = (o.clientFeedback ?? "").trim();
     const response = o.clientResponse
-      ? (o.clientResponse === "ACCEPTED" ? "Accepted" : o.clientResponse === "DECLINED" ? "Declined" : o.clientResponse === "CANT_PROCEED" ? "Accepted, can't proceed" : "Negotiating") + (o.clientFeedback ? `: ${o.clientFeedback.slice(0, 40)}${o.clientFeedback.length > 40 ? "..." : ""}` : "")
-      : "-";
+      ? (o.clientResponse === "ACCEPTED" ? "Accepted" : o.clientResponse === "DECLINED" ? "Declined" : o.clientResponse === "CANT_PROCEED" ? "Accepted, can't proceed" : "Negotiating") + (fb ? `: ${fb.length > 400 ? `${fb.slice(0, 400)}...` : fb}` : "")
+      : "No feedback yet";
+    const product = (o.productDetails ?? "").trim();
     const row: WeeklyRow = {
       orderNumber: o.orderNumber, enquiryDate: o.enquiryDate, client: o.companyName || o.customerName, division: o.division.name,
+      product: product ? (product.length > 300 ? `${product.slice(0, 300)}...` : product) : "-",
       statusLabel: label, tone, price, response,
       priced: o.pricedAt !== null, accepted: o.status === "CLOSED" && o.clientResponse === "ACCEPTED", declined: o.status === "CLOSED" && o.clientResponse === "DECLINED",
       negotiating: o.status === "PRICED" && o.clientResponse === "NEGOTIATING",

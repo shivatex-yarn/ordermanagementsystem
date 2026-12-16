@@ -5,6 +5,8 @@ import { parseCantProceed } from "@/lib/cant-proceed";
 export type FeedbackResponse = "ACCEPTED" | "NEGOTIATING" | "DECLINED" | "CANT_PROCEED";
 export type FeedbackItem = {
   orderId: number; orderNumber: string; client: string; division: string; at: Date;
+  /** What the client asked for (the enquiry's product details). */
+  product: string;
   response: FeedbackResponse;
   /** Only for "accepted, can't proceed". */
   reason: string | null;
@@ -26,7 +28,7 @@ export async function loadFeedback(from: Date, to: Date, orderWhere?: Prisma.Ord
     take: 500,
     select: {
       title: true, detail: true, metadata: true, createdAt: true, actor: { select: { name: true } },
-      order: { select: { id: true, orderNumber: true, customerName: true, companyName: true, division: { select: { name: true } } } },
+      order: { select: { id: true, orderNumber: true, customerName: true, companyName: true, productDetails: true, division: { select: { name: true } } } },
     },
   });
   return events.map((e) => {
@@ -36,6 +38,7 @@ export async function loadFeedback(from: Date, to: Date, orderWhere?: Prisma.Ord
     const parts = response === "CANT_PROCEED" ? parseCantProceed(e.detail) : null;
     return {
       orderId: e.order.id, orderNumber: e.order.orderNumber, client: e.order.companyName || e.order.customerName, division: e.order.division.name,
+      product: (e.order.productDetails ?? "").trim(),
       at: e.createdAt, response, reason: parts?.reason ?? null, details: parts ? parts.details : (e.detail ?? "").trim(), by: e.actor?.name ?? "System",
     };
   });

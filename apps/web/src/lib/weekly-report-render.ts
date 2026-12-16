@@ -12,6 +12,8 @@ import { RESPONSE_LABEL, type FeedbackItem, type FeedbackResponse } from "@/lib/
 export type Tone = "good" | "grey" | "wait" | "warn";
 export type WeeklyRow = {
   orderNumber: string; enquiryDate: Date; client: string; division: string;
+  /** Product required, as the marketer entered it. */
+  product: string;
   statusLabel: string; tone: Tone; price: string; response: string;
   priced: boolean; accepted: boolean; declined: boolean; negotiating: boolean; open: boolean; sampleSent: boolean; justEnquiry: boolean;
 };
@@ -245,12 +247,12 @@ export async function renderWeeklyPdf(data: WeeklyData): Promise<Buffer> {
     }
     autoTable(doc, {
       startY: y, margin: { left: M, right: M, top: 42 },
-      head: [["Enquiry", "Date", "Client", "Division", "Status", "Price", "Client response"]],
-      body: p.rows.map((r) => [r.orderNumber, dShort(r.enquiryDate), r.client, r.division, r.statusLabel, r.price, r.response]),
+      head: [["Enquiry", "Date", "Client / division", "Product required", "Status", "Price", "Client feedback"]],
+      body: p.rows.map((r) => [r.orderNumber, dShort(r.enquiryDate), `${r.client}\n${r.division}`, r.product, r.statusLabel, r.price, r.response]),
       theme: "plain",
-      styles: { font: "helvetica", fontSize: 8, cellPadding: { top: 2.4, bottom: 2.4, left: 2, right: 2 }, textColor: INK, lineColor: LINE, lineWidth: { bottom: 0.2 }, valign: "middle", overflow: "linebreak" },
+      styles: { font: "helvetica", fontSize: 8, cellPadding: { top: 2.4, bottom: 2.4, left: 2, right: 2 }, textColor: INK, lineColor: LINE, lineWidth: { bottom: 0.2 }, valign: "top", overflow: "linebreak" },
       headStyles: { textColor: MUTE, fontStyle: "bold", fontSize: 7, lineWidth: { bottom: 0.2 } },
-      columnStyles: { 0: { cellWidth: 19, fontStyle: "bold", textColor: INDIGO_D }, 1: { cellWidth: 14 }, 2: { cellWidth: 33 }, 3: { cellWidth: 22 }, 4: { cellWidth: 30, fontStyle: "bold", fontSize: 7.2 }, 5: { cellWidth: 28 }, 6: { textColor: MUTE } },
+      columnStyles: { 0: { cellWidth: 18, fontStyle: "bold", textColor: INDIGO_D }, 1: { cellWidth: 12 }, 2: { cellWidth: 28 }, 3: { cellWidth: 34 }, 4: { cellWidth: 23, fontStyle: "bold", fontSize: 7.2 }, 5: { cellWidth: 22 }, 6: { textColor: [52, 64, 84] } },
       didParseCell: (h) => {
         if (h.section === "body" && h.column.index === 4) {
           const tone = p.rows[h.row.index]?.tone ?? "grey";
@@ -312,7 +314,7 @@ export function renderWeeklyEmail(data: WeeklyData, fileName: string): { subject
   const tone: Record<FeedbackResponse, { bg: string; fg: string }> = {
     CANT_PROCEED: { bg: "#ffe4e6", fg: "#9f1239" }, ACCEPTED: { bg: "#e9f7f4", fg: "#0b6b5d" }, NEGOTIATING: { bg: "#fdf3e3", fg: "#8a5200" }, DECLINED: { bg: "#f2f4f7", fg: "#475467" },
   };
-  const fbCard = (c: FeedbackItem) => `<div style="margin-top:12px;padding-top:12px;border-top:1px solid #e6e8f2;font-size:13px;line-height:1.6;color:#344054;"><b style="color:#101828;">${esc(c.orderNumber)} · ${esc(c.client)}</b> <span style="color:#667085;">${esc(c.division)} · ${esc(dShort(c.at))}</span><br><span style="display:inline-block;margin:4px 6px 4px 0;padding:2px 10px;border-radius:999px;background:${tone[c.response].bg};color:${tone[c.response].fg};font-size:11px;font-weight:700;">${esc(RESPONSE_LABEL[c.response])}</span>${c.reason ? `<span style="display:inline-block;margin:4px 0;padding:2px 10px;border-radius:999px;background:#ffe4e6;color:#9f1239;font-size:11px;font-weight:700;">${esc(c.reason)}</span>` : ""}<br><span style="white-space:pre-wrap;">${esc(c.details || "No remarks.")}</span><br><span style="font-size:12px;color:#667085;">Remarks by ${esc(c.by)}</span></div>`;
+  const fbCard = (c: FeedbackItem) => `<div style="margin-top:12px;padding-top:12px;border-top:1px solid #e6e8f2;font-size:13px;line-height:1.6;color:#344054;"><b style="color:#101828;">${esc(c.orderNumber)} · ${esc(c.client)}</b> <span style="color:#667085;">${esc(c.division)} · ${esc(dShort(c.at))}</span>${c.product ? `<br><span style="color:#667085;">Product required:</span> ${esc(c.product)}` : ""}<br><span style="display:inline-block;margin:4px 6px 4px 0;padding:2px 10px;border-radius:999px;background:${tone[c.response].bg};color:${tone[c.response].fg};font-size:11px;font-weight:700;">${esc(RESPONSE_LABEL[c.response])}</span>${c.reason ? `<span style="display:inline-block;margin:4px 0;padding:2px 10px;border-radius:999px;background:#ffe4e6;color:#9f1239;font-size:11px;font-weight:700;">${esc(c.reason)}</span>` : ""}<br><span style="white-space:pre-wrap;">${esc(c.details || "No remarks.")}</span><br><span style="font-size:12px;color:#667085;">Remarks by ${esc(c.by)}</span></div>`;
   const count = (r: FeedbackResponse) => fb.filter((x) => x.response === r).length;
   const cantItems = fb.filter((x) => x.response === "CANT_PROCEED");
   const otherItems = fb.filter((x) => x.response !== "CANT_PROCEED");
@@ -360,7 +362,7 @@ ${sectionsHtml}
       ...(sec.attention.length ? ["Needs attention:", ...sec.attention.map((a) => `- ${a}`)] : []),
     ]),
     "", `CLIENT FEEDBACK (this ${P.noun}: ${fb.length})`,
-    ...(fb.length ? fb.map((c) => `${c.orderNumber} · ${c.client} (${c.division}, ${dShort(c.at)}) - ${RESPONSE_LABEL[c.response]}${c.reason ? ` (${c.reason})` : ""}: ${c.details || "No remarks."} [by ${c.by}]`) : ["None."]),
+    ...(fb.length ? fb.map((c) => `${c.orderNumber} · ${c.client} (${c.division}, ${dShort(c.at)})${c.product ? ` [product: ${c.product}]` : ""} - ${RESPONSE_LABEL[c.response]}${c.reason ? ` (${c.reason})` : ""}: ${c.details || "No remarks."} [by ${c.by}]`) : ["None."]),
     "", "WHAT THE NUMBERS MEAN", ...GLOSSARY.map(([k, v]) => `${k}: ${v}`),
     "", `Attached: the full report (${fileName}) and one PDF each for accepted, negotiating, declined, and accepted but we can't proceed.`,
   ].join("\n");
