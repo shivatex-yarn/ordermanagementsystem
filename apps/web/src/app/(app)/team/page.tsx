@@ -36,6 +36,7 @@ function PersonForm({ person, divisions, organizations, onDone }: { person?: Per
   const qc = useQueryClient();
   const [f, setF] = useState({ name: person?.name ?? "", employeeCode: person?.employeeCode ?? "", email: person?.email ?? "", phone: person?.phone ?? "", password: "", role: person?.role ?? "MARKETING", organizationId: person?.organization ? String(person.organization.id) : "" });
   const [divs, setDivs] = useState<number[]>(person?.divisions.map((d) => d.id) ?? []);
+  const [active, setActive] = useState(person?.active ?? true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF((p) => ({ ...p, [k]: e.target.value }));
@@ -47,7 +48,7 @@ function PersonForm({ person, divisions, organizations, onDone }: { person?: Per
     setError(null);
     try {
       if (person) {
-        await api(`/api/team/${person.id}`, { method: "PATCH", json: { name: f.name, employeeCode: f.employeeCode.trim() || null, email: f.email, phone: f.phone || null, role: f.role, organizationId: f.organizationId ? Number(f.organizationId) : null, ...(f.password ? { password: f.password } : {}), divisionIds: needsDivisions ? divs : [] } });
+        await api(`/api/team/${person.id}`, { method: "PATCH", json: { name: f.name, employeeCode: f.employeeCode.trim() || null, email: f.email, phone: f.phone || null, role: f.role, organizationId: f.organizationId ? Number(f.organizationId) : null, ...(f.password ? { password: f.password } : {}), ...(active !== person.active ? { active } : {}), divisionIds: needsDivisions ? divs : [] } });
       } else {
         await api("/api/team", { method: "POST", json: { ...f, organizationId: f.organizationId ? Number(f.organizationId) : null, divisionIds: needsDivisions ? divs : [] } });
       }
@@ -77,6 +78,31 @@ function PersonForm({ person, divisions, organizations, onDone }: { person?: Per
         <Field label={person ? "New password" : "Password"} optional={!!person} hint={person ? "Leave blank to keep the current one." : "At least 8 characters. Share it with them."}>
           <Input type="password" minLength={8} required={!person} value={f.password} onChange={set("password")} autoComplete="new-password" />
         </Field>
+        {person ? (
+          <Field label="Status" hint={active ? "They can sign in and work as usual." : "Closed: they can't sign in. Their enquiries and history stay."}>
+            <div role="radiogroup" aria-label="Status" className="flex gap-2">
+              {([[true, "Active"], [false, "Closed"]] as const).map(([v, label]) => (
+                <button
+                  key={label}
+                  type="button"
+                  role="radio"
+                  aria-checked={active === v}
+                  onClick={() => setActive(v)}
+                  className={cn(
+                    "h-10 rounded-xl border px-4 text-sm font-semibold transition-colors",
+                    active === v
+                      ? v
+                        ? "border-[var(--app-brand)] bg-[var(--app-brand-tint)] text-[var(--app-brand)] ring-1 ring-[var(--app-brand)]"
+                        : "border-[var(--app-late-ink)] bg-[var(--app-surface-sunk)] text-[var(--app-late-ink)] ring-1 ring-[var(--app-late-ink)]"
+                      : "border-[var(--app-line)] bg-white text-[var(--app-ink-2)] hover:border-[var(--app-ink-3)]"
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </Field>
+        ) : null}
       </div>
       {needsDivisions ? (
         <Field label={f.role === "HEAD" ? "Divisions they head" : "Divisions they can work in"} hint={f.role === "HEAD" ? "They see every enquiry in these divisions, read-only, with client feedback." : "They only see and log enquiries for these divisions."}>
@@ -309,7 +335,7 @@ export default function TeamPage() {
           <select aria-label="Status" value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value as "" | "active" | "inactive"); setPage(1); }} className={cn(selectClass, "w-36")}>
             <option value="">All statuses</option>
             <option value="active">Active</option>
-            <option value="inactive">Inactive</option>
+            <option value="inactive">Closed</option>
           </select>
           {filtering ? <button onClick={() => { setQ(""); setRoleFilter(""); setStatusFilter(""); setPage(1); }} className="inline-flex h-10 items-center gap-1 rounded-xl px-3 text-xs font-semibold text-[var(--app-ink-3)] hover:bg-[var(--app-surface-sunk)]"><X className="h-3.5 w-3.5" />Clear</button> : null}
         </div>
@@ -328,7 +354,7 @@ export default function TeamPage() {
                   <div className={cn("flex flex-wrap items-center gap-x-6 gap-y-2 px-5 py-4", !p.active && "opacity-55")}>
                     <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--app-brand-tint)] text-xs font-bold text-[var(--app-brand)]">{p.name.split(" ").map((n) => n[0]).join("").slice(0, 2).toUpperCase()}</span>
                     <div className="min-w-[10rem] flex-1">
-                      <p className="text-sm font-bold text-[var(--app-ink)]">{p.name} <span className="ml-1 rounded-full bg-[var(--app-surface-sunk)] px-2 py-0.5 text-[10px] font-bold text-[var(--app-ink-2)]">{roleLabel(p.role as never)}</span></p>
+                      <p className="text-sm font-bold text-[var(--app-ink)]">{p.name} <span className="ml-1 rounded-full bg-[var(--app-surface-sunk)] px-2 py-0.5 text-[10px] font-bold text-[var(--app-ink-2)]">{roleLabel(p.role as never)}</span>{!p.active ? <span className="ml-1 rounded-full bg-[var(--app-surface-sunk)] px-2 py-0.5 text-[10px] font-bold text-[var(--app-late-ink)]">Closed</span> : null}</p>
                       <p className="text-xs text-[var(--app-ink-3)]">{p.employeeCode ? <span className="font-semibold text-[var(--app-ink-2)]">{p.employeeCode} · </span> : null}{p.email}{p.phone ? ` · ${p.phone}` : ""}{p.organization ? ` · ${p.organization.name}` : ""}</p>
                     </div>
                     <div className="flex min-w-[8rem] flex-1 flex-wrap gap-1.5">
@@ -344,7 +370,7 @@ export default function TeamPage() {
                       ) : (
                         <div className="flex gap-1">
                           <Button variant="ghost" size="sm" onClick={() => { setEditing(p.id); setAdding(false); }}>Edit</Button>
-                          <Button variant="ghost" size="sm" onClick={() => void toggle(p)}>{p.active ? <><X className="h-3.5 w-3.5" />Deactivate</> : "Activate"}</Button>
+                          <Button variant="ghost" size="sm" onClick={() => void toggle(p)}>{p.active ? <><X className="h-3.5 w-3.5" />Close</> : "Make active"}</Button>
                           <Button variant="ghost" size="sm" className="text-[var(--app-late-ink)] hover:text-[var(--app-late-ink)]" onClick={() => { setConfirmId(p.id); setRowError(null); }}>Delete</Button>
                         </div>
                       )
