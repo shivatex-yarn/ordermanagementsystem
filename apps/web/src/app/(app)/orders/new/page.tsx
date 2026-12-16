@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Field, FormError, textareaClass } from "@/components/ui/field";
 import { RequestTypeCards, type RequestKind } from "@/components/ui/request-type-cards";
 import { canCreateEnquiry } from "@/lib/roles";
+import { cn } from "@/lib/utils";
 
 type Customer = { companyName: string | null; customerName: string; customerPhone: string | null; customerEmail: string | null; customerAddress: string | null; gstNumber: string | null };
 
@@ -27,6 +28,8 @@ export default function NewEnquiryPage() {
     customerAddress: "", gstNumber: "", productDetails: "",
   });
   const [kind, setKind] = useState<RequestKind>("ORDER");
+  // Only asked when the person works in more than one division; the head of that division alone sees the enquiry.
+  const [divisionId, setDivisionId] = useState<number | null>(null);
   const [gst, setGst] = useState<{ url: string; name: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -84,10 +87,13 @@ export default function NewEnquiryPage() {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    // The division is not asked here: the admin already mapped it. The first mapped division is used;
-    // it can be changed later from Edit on the enquiry.
-    const chosen = divisions[0]?.id;
-    if (!chosen) return setError("You aren't mapped to a division yet. Ask the admin.");
+    // One mapped division: use it. Several: the person must pick which one this enquiry is for.
+    const chosen = divisions.length === 1 ? divisions[0].id : divisionId;
+    if (divisions.length === 0) return setError("You aren't mapped to a division yet. Ask the admin.");
+    if (!chosen) {
+      document.getElementById("division-picker")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return setError("Choose which division this enquiry is for.");
+    }
     setBusy(true);
     try {
       const order = await api<{ id: number }>("/api/orders", {
@@ -138,8 +144,34 @@ export default function NewEnquiryPage() {
         </Panel>
 
         <Panel>
-          <PanelHeader title="What they need" caption="Works for every division." />
+          <PanelHeader title="What they need" caption={divisions.length > 1 ? "Pick the division first. Only that division's head will see this enquiry." : "Works for every division."} />
           <div className="space-y-5 p-5">
+            {divisions.length > 1 ? (
+              <Field label="Which division is this enquiry for?" required hint={user?.role === "SUPER_ADMIN" ? "As Super Admin you can log an enquiry for any division. Only the head of the division you pick sees it." : "These are the divisions you are assigned to. Only the head of the division you pick sees this enquiry."}>
+                <div id="division-picker" role="radiogroup" aria-label="Which division is this enquiry for?" className="flex flex-wrap gap-2">
+                  {divisions.map((d) => {
+                    const on = divisionId === d.id;
+                    return (
+                      <button
+                        key={d.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={on}
+                        onClick={() => { setDivisionId(d.id); setError(null); }}
+                        className={cn(
+                          "h-10 rounded-xl border px-4 text-sm font-semibold transition-colors",
+                          on
+                            ? "border-[var(--app-brand)] bg-[var(--app-brand-tint)] text-[var(--app-brand)] ring-1 ring-[var(--app-brand)]"
+                            : "border-[var(--app-line)] bg-white text-[var(--app-ink-2)] hover:border-[var(--app-ink-3)]"
+                        )}
+                      >
+                        {d.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </Field>
+            ) : null}
             <Field label="Product / requirement details" required htmlFor="pd" hint="Describe the product, specification and quantity the client wants.">
               <textarea id="pd" required className={textareaClass} value={f.productDetails} onChange={set("productDetails")} placeholder="e.g. Laminated fabric, 120 gsm, 5,000 metres, navy blue" />
             </Field>
