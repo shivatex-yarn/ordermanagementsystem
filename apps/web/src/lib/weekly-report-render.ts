@@ -12,6 +12,8 @@ import { RESPONSE_LABEL, type FeedbackItem, type FeedbackResponse } from "@/lib/
 export type Tone = "good" | "grey" | "wait" | "warn";
 export type WeeklyRow = {
   orderNumber: string; enquiryDate: Date; client: string; division: string;
+  /** Product required, as the marketer entered it. */
+  product: string;
   statusLabel: string; tone: Tone; price: string; response: string;
   priced: boolean; accepted: boolean; declined: boolean; negotiating: boolean; open: boolean; sampleSent: boolean; justEnquiry: boolean;
 };
@@ -27,9 +29,19 @@ export type WeeklySection = {
   byDivision: { name: string; count: number }[];
   attention: string[];
 };
+/** Which report this is. The weekly one is the default; the others reuse the same layout over a longer period. */
+export type ReportPeriod = "WEEKLY" | "MONTHLY" | "HALF_YEARLY" | "YEARLY";
+export const PERIODS: Record<ReportPeriod, { name: string; noun: string; file: string; when: string }> = {
+  WEEKLY: { name: "Weekly", noun: "week", file: "Weekly", when: "Sent every Monday at 10:00 AM IST." },
+  MONTHLY: { name: "Monthly", noun: "month", file: "Monthly", when: "Sent on the 1st of every month at 10:00 AM IST." },
+  HALF_YEARLY: { name: "Half-yearly", noun: "half year", file: "Half-Yearly", when: "Sent on 1 July (January to June) and 1 January (July to December) at 10:00 AM IST." },
+  YEARLY: { name: "Yearly", noun: "year", file: "Yearly", when: "Sent on 1 January at 10:00 AM IST, covering the whole of last year." },
+};
 export type WeeklyData = {
+  /** Defaults to WEEKLY. */
+  period?: ReportPeriod;
   start: Date;
-  /** Last day shown (Sunday), not the exclusive end. */
+  /** Last day shown (Sunday for the weekly report), not the exclusive end. */
   endDay: Date;
   generatedAt: Date;
   sections: WeeklySection[];
@@ -52,6 +64,36 @@ const dShort = (d: Date) => d.toLocaleDateString("en-IN", { day: "2-digit", mont
 const dLong = (d: Date) => d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: IST });
 const dFull = (d: Date) => d.toLocaleDateString("en-IN", { weekday: "long", day: "2-digit", month: "short", year: "numeric", timeZone: IST });
 const weekLabel = (d: WeeklyData) => `${dShort(d.start)} - ${dLong(d.endDay)}`;
+const mon = (d: Date, month: "short" | "long" = "short") => d.toLocaleDateString("en-IN", { month, timeZone: IST });
+const yr = (d: Date) => d.toLocaleDateString("en-IN", { year: "numeric", timeZone: IST });
+export const periodOf = (d: WeeklyData) => PERIODS[d.period ?? "WEEKLY"];
+/** Short name of the period, for headers and subjects: "Week of 08 Dec - 14 Dec 2026", "November 2026", "Jul - Dec 2026", "Year 2026". */
+export function periodTitle(d: WeeklyData) {
+  switch (d.period ?? "WEEKLY") {
+    case "MONTHLY": return `${mon(d.start, "long")} ${yr(d.start)}`;
+    case "HALF_YEARLY": return `${mon(d.start)} - ${mon(d.endDay)} ${yr(d.endDay)}`;
+    case "YEARLY": return `Year ${yr(d.start)}`;
+    default: return `Week of ${weekLabel(d)}`;
+  }
+}
+/** The period in a sentence: "last week", "in November 2026", "from July to December 2026", "in 2026". */
+function periodPhrase(d: WeeklyData) {
+  switch (d.period ?? "WEEKLY") {
+    case "MONTHLY": return `in ${mon(d.start, "long")} ${yr(d.start)}`;
+    case "HALF_YEARLY": return `from ${mon(d.start, "long")} to ${mon(d.endDay, "long")} ${yr(d.endDay)}`;
+    case "YEARLY": return `in ${yr(d.start)}`;
+    default: return "last week";
+  }
+}
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** Shortens text with "..." so it fits in `width` mm at the document's current font and size. */
+export function fitText(doc: jsPDF, text: string, width: number) {
+  if (doc.getTextWidth(text) <= width) return text;
+  let t = text;
+  while (t.length > 1 && doc.getTextWidth(`${t}...`) > width) t = t.slice(0, -1);
+  return `${t.trimEnd()}...`;
+}
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const initials = (n: string) => n.split(/\s+/).filter(Boolean).map((x) => x[0]).join("").slice(0, 2).toUpperCase();
 const appUrl = () => (process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "") || "http://localhost:3000";
@@ -87,7 +129,7 @@ export const GLOSSARY: [string, string][] = [
 
 export function weeklyFileName(d: WeeklyData) {
   const f = (x: Date) => x.toLocaleDateString("en-GB", { day: "2-digit", month: "short", timeZone: IST }).replace(/\s/g, "");
-  return `Weekly-Enquiry-Report-${f(d.start)}-${f(d.endDay)}-${d.endDay.toLocaleDateString("en-GB", { year: "numeric", timeZone: IST })}.pdf`;
+  return `${periodOf(d).file}-Enquiry-Report-${f(d.start)}-${f(d.endDay)}-${d.endDay.toLocaleDateString("en-GB", { year: "numeric", timeZone: IST })}.pdf`;
 }
 
 export async function loadLogo(): Promise<string | null> {
@@ -123,10 +165,11 @@ export async function renderWeeklyPdf(data: WeeklyData): Promise<Buffer> {
   if (si > 0) { doc.addPage(); y = 47; }
   const T = totalsOf(sec);
   y = sectionBanner(sec.title, y + 3);
-  heading("Week at a glance", y, 14); y += 6;
-  doc.setFont("helvetica", "normal").setFontSize(9.5).setTextColor(...MUTE)
-    .text(`Enquiries logged ${dFull(data.start)} to ${dFull(data.endDay)} · Generated ${dFull(data.generatedAt)}, ${data.generatedAt.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", timeZone: IST })} IST`, M, y);
-  y += 8;
+  heading(`${cap(periodOf(data).noun)} at a glance`, y, 14); y += 6;
+  const sub = doc.setFont("helvetica", "normal").setFontSize(9.5).splitTextToSize(`Enquiries logged ${dFull(data.start)} to ${dFull(data.endDay)} · Generated ${dFull(data.generatedAt)}, ${data.generatedAt.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", timeZone: IST })} IST`, CW) as string[];
+  doc.setTextColor(...MUTE);
+  sub.forEach((ln, i) => doc.text(ln, M, y + i * 4.6));
+  y += (sub.length - 1) * 4.6 + 8;
   const kpis: [string, number, RGB][] = [["Priced", T.priced, [55, 138, 221]], ["Samples given", T.samples, [124, 58, 237]], ["Accepted", T.accepted, [27, 175, 122]], ["Declined", T.declined, [152, 162, 179]], ["Negotiating", T.negotiating, [237, 161, 0]], ["Enquiry only", T.justEnquiries, [100, 116, 139]]];
   const gap = 3, kw = (CW - gap * 5) / 6;
   kpis.forEach(([label, v, col], i) => {
@@ -144,11 +187,13 @@ export async function renderWeeklyPdf(data: WeeklyData): Promise<Buffer> {
     head: [["Person", "Divisions", "Priced", "Samples", "Enquiry only", "Accepted", "Declined", "Negotiating"]],
     body: sec.people.map((p) => { const c = countsOf(p.rows); return [p.name, p.divisions.join(", ") || "-", String(c.priced), String(c.samples), String(c.justEnquiries), String(c.accepted), String(c.declined), String(c.negotiating)]; }),
     theme: "plain",
-    styles: { font: "helvetica", fontSize: 9, cellPadding: { top: 2.6, bottom: 2.6, left: 3, right: 3 }, textColor: INK, lineColor: LINE, lineWidth: { bottom: 0.2 }, valign: "middle" },
-    headStyles: { fillColor: INDIGO, textColor: [255, 255, 255], fontStyle: "bold", fontSize: 7.5, lineWidth: 0 },
+    styles: { font: "helvetica", fontSize: 9, cellPadding: { top: 2.8, bottom: 2.8, left: 3, right: 3 }, textColor: INK, lineColor: LINE, lineWidth: { bottom: 0.2 }, valign: "middle", overflow: "linebreak" },
+    headStyles: { fillColor: INDIGO, textColor: [255, 255, 255], fontStyle: "bold", fontSize: 7, lineWidth: 0, valign: "middle" },
     alternateRowStyles: { fillColor: SOFT },
-    columnStyles: { 0: { fontStyle: "bold", cellWidth: 38 }, 1: { textColor: MUTE, cellWidth: 48 }, 2: { halign: "center" }, 3: { halign: "center" }, 4: { halign: "center" }, 5: { halign: "center" }, 6: { halign: "center" }, 7: { halign: "center" } },
+    // Person and divisions take 72 mm; the six counts share the rest (about 17.7 mm each), wide enough for "Negotiating" on one line.
+    columnStyles: { 0: { fontStyle: "bold", cellWidth: 40 }, 1: { textColor: MUTE, cellWidth: 32, fontSize: 8 }, 2: { halign: "center" }, 3: { halign: "center" }, 4: { halign: "center" }, 5: { halign: "center" }, 6: { halign: "center" }, 7: { halign: "center" } },
     didParseCell: (h) => {
+      if (h.column.index >= 2) h.cell.styles.cellPadding = { top: 2.8, bottom: 2.8, left: 1, right: 1 };
       if (h.section === "head" && h.column.index >= 2) h.cell.styles.halign = "center";
     },
   });
@@ -164,14 +209,19 @@ export async function renderWeeklyPdf(data: WeeklyData): Promise<Buffer> {
     y += h + 10;
   }
 
+  if (y + 14 > H - 20) { doc.addPage(); y = 47; }
   heading("Enquiries by division", y); y += 7;
   const mx = Math.max(1, ...sec.byDivision.map((b) => b.count));
+  doc.setFont("helvetica", "normal").setFontSize(8.5);
+  const labelW = Math.min(62, Math.max(24, ...sec.byDivision.map((b) => doc.getTextWidth(b.name)))) + 4;
+  const barW = CW - labelW - 12;
   sec.byDivision.forEach((b) => {
-    doc.setFont("helvetica", "normal").setFontSize(8.5).setTextColor(...MUTE).text(b.name, M, y + 2.2);
-    doc.setFillColor(...LINE).roundedRect(M + 28, y - 0.8, 110, 4, 2, 2, "F");
-    if (b.count) doc.setFillColor(...INDIGO).roundedRect(M + 28, y - 0.8, Math.max(4, (110 * b.count) / mx), 4, 2, 2, "F");
-    doc.setFont("helvetica", "bold").setTextColor(...INK).text(String(b.count), M + 141, y + 2.2);
-    y += 7;
+    if (y + 7 > H - 20) { doc.addPage(); y = 47; }
+    doc.setFont("helvetica", "normal").setFontSize(8.5).setTextColor(...MUTE).text(fitText(doc, b.name, labelW - 4), M, y + 2.2);
+    doc.setFillColor(...LINE).roundedRect(M + labelW, y - 0.8, barW, 4, 2, 2, "F");
+    if (b.count) doc.setFillColor(...INDIGO).roundedRect(M + labelW, y - 0.8, Math.max(4, (barW * b.count) / mx), 4, 2, 2, "F");
+    doc.setFont("helvetica", "bold").setTextColor(...INK).text(String(b.count), M + CW, y + 2.2, { align: "right" });
+    y += 7.5;
   });
 
   y += 6;
@@ -194,31 +244,41 @@ export async function renderWeeklyPdf(data: WeeklyData): Promise<Buffer> {
   y = sectionBanner(sec.title, y + 3); heading("Enquiries by person", y, 14); y += 3;
   sec.people.forEach((p) => {
     const c = countsOf(p.rows);
-    const need = 14 + (p.rows.length ? 22 : 14);
-    if (y + need > H - 20) { doc.addPage(); y = 47; }
+    const textW = CW - 20;
+    const divLines = (doc.setFont("helvetica", "normal").setFontSize(8).splitTextToSize(p.divisions.join(", ") || "No division mapped", textW) as string[]).slice(0, 2);
+    const boxH = 7 + 5 + divLines.length * 3.8 + 4.6 + 2;
+    if (y + 6 + boxH + (p.rows.length ? 22 : 14) > H - 20) { doc.addPage(); y = 47; }
     y += 6;
-    doc.setFillColor(...TINT).roundedRect(M, y, CW, 13, 3, 3, "F");
-    doc.setFillColor(...INDIGO).circle(M + 7, y + 6.5, 4.6, "F");
-    doc.setFont("helvetica", "bold").setFontSize(8.5).setTextColor(255, 255, 255).text(initials(p.name), M + 7, y + 7.6, { align: "center" });
-    doc.setFontSize(11).setTextColor(...INK).text(p.name, M + 14, y + 5.6);
-    doc.setFont("helvetica", "normal").setFontSize(8).setTextColor(...MUTE).text(p.divisions.join(", ") || "No division mapped", M + 14, y + 10.2);
-    doc.setFont("helvetica", "bold").setFontSize(8.5).setTextColor(...INDIGO_D).text(`${c.priced} priced · ${c.samples} samples · ${c.justEnquiries} enquiry only · ${c.accepted} accepted · ${c.declined} declined · ${c.negotiating} negotiating`, W - M - 4, y + 7.8, { align: "right" });
-    y += 15;
+    doc.setFillColor(...TINT).roundedRect(M, y, CW, boxH, 3, 3, "F");
+    doc.setFillColor(...INDIGO).circle(M + 8, y + boxH / 2, 4.6, "F");
+    doc.setFont("helvetica", "bold").setFontSize(8.5).setTextColor(255, 255, 255).text(initials(p.name), M + 8, y + boxH / 2 + 1.1, { align: "center" });
+    let ty = y + 6.2;
+    doc.setFontSize(11).setTextColor(...INK).text(fitText(doc, p.name, textW), M + 16, ty);
+    ty += 4.6;
+    doc.setFont("helvetica", "normal").setFontSize(8).setTextColor(...MUTE);
+    divLines.forEach((ln) => { doc.text(ln, M + 16, ty); ty += 3.8; });
+    ty += 0.8;
+    doc.setFont("helvetica", "bold").setFontSize(8).setTextColor(...INDIGO_D).text(fitText(doc, `${p.rows.length} logged · ${c.priced} priced · ${c.samples} samples · ${c.justEnquiries} enquiry only · ${c.accepted} accepted · ${c.declined} declined · ${c.negotiating} negotiating`, textW), M + 16, ty);
+    y += boxH + 3;
     if (!p.rows.length) {
-      doc.setFillColor(255, 241, 242).setDrawColor(254, 205, 211).setLineWidth(0.3).roundedRect(M, y, CW, 9, 2, 2, "FD");
       const last = p.lastEntry ? `Last entry ${p.lastEntry.orderNumber} on ${dLong(p.lastEntry.at)} (${Math.floor((data.generatedAt.getTime() - p.lastEntry.at.getTime()) / 864e5)} days ago).` : "No enquiry has been entered yet.";
-      doc.setFont("helvetica", "bold").setFontSize(8.5).setTextColor(190, 18, 60).text(`No enquiry entered this week. ${last}`, M + 4, y + 5.8);
-      y += 13;
+      const msg = doc.setFont("helvetica", "bold").setFontSize(8.5).splitTextToSize(`No enquiry entered this ${periodOf(data).noun}. ${last}`, CW - 8) as string[];
+      const mh = 4.6 + msg.length * 4.2;
+      doc.setFillColor(255, 241, 242).setDrawColor(254, 205, 211).setLineWidth(0.3).roundedRect(M, y, CW, mh, 2, 2, "FD");
+      doc.setTextColor(190, 18, 60);
+      msg.forEach((ln, i) => doc.text(ln, M + 4, y + 5.6 + i * 4.2));
+      y += mh + 6;
       return;
     }
     autoTable(doc, {
       startY: y, margin: { left: M, right: M, top: 42 },
-      head: [["Enquiry", "Date", "Client", "Division", "Status", "Price", "Client response"]],
-      body: p.rows.map((r) => [r.orderNumber, dShort(r.enquiryDate), r.client, r.division, r.statusLabel, r.price, r.response]),
+      head: [["Enquiry", "Date", "Client / division", "Product required", "Status", "Price", "Client feedback"]],
+      body: p.rows.map((r) => [r.orderNumber, dShort(r.enquiryDate), `${r.client}\n${r.division}`, r.product, r.statusLabel, r.price, r.response]),
       theme: "plain",
-      styles: { font: "helvetica", fontSize: 8, cellPadding: { top: 2.4, bottom: 2.4, left: 2, right: 2 }, textColor: INK, lineColor: LINE, lineWidth: { bottom: 0.2 }, valign: "middle", overflow: "linebreak" },
-      headStyles: { textColor: MUTE, fontStyle: "bold", fontSize: 7, lineWidth: { bottom: 0.2 } },
-      columnStyles: { 0: { cellWidth: 19, fontStyle: "bold", textColor: INDIGO_D }, 1: { cellWidth: 14 }, 2: { cellWidth: 33 }, 3: { cellWidth: 22 }, 4: { cellWidth: 30, fontStyle: "bold", fontSize: 7.2 }, 5: { cellWidth: 28 }, 6: { textColor: MUTE } },
+      rowPageBreak: "avoid",
+      styles: { font: "helvetica", fontSize: 8, cellPadding: { top: 3, bottom: 3, left: 2, right: 2 }, textColor: INK, lineColor: LINE, lineWidth: { bottom: 0.2 }, valign: "top", overflow: "linebreak" },
+      headStyles: { textColor: MUTE, fontStyle: "bold", fontSize: 7, lineWidth: { bottom: 0.2 }, valign: "bottom" },
+      columnStyles: { 0: { cellWidth: 20, fontStyle: "bold", textColor: INDIGO_D }, 1: { cellWidth: 15 }, 2: { cellWidth: 28 }, 3: { cellWidth: 32 }, 4: { cellWidth: 22, fontStyle: "bold", fontSize: 7.2 }, 5: { cellWidth: 24 }, 6: { textColor: [52, 64, 84] } },
       didParseCell: (h) => {
         if (h.section === "body" && h.column.index === 4) {
           const tone = p.rows[h.row.index]?.tone ?? "grey";
@@ -226,7 +286,7 @@ export async function renderWeeklyPdf(data: WeeklyData): Promise<Buffer> {
         }
       },
     });
-    y = lastY() + 4;
+    y = lastY() + 6;
   });
   });
 
@@ -239,8 +299,8 @@ export async function renderWeeklyPdf(data: WeeklyData): Promise<Buffer> {
     if (logo) doc.addImage(logo, "PNG", M + 2, 10, 14, 14);
     doc.setFont("helvetica", "bold").setFontSize(15).setTextColor(255, 255, 255).text(COMPANY_NAME, M + 23, 16.5);
     doc.setFontSize(7.5).setTextColor(199, 210, 254).text(APP_NAME.toUpperCase(), M + 23, 22, { charSpace: 0.4 });
-    doc.setFontSize(9).setTextColor(255, 255, 255).text("WEEKLY ENQUIRY REPORT", W - M, 15, { align: "right" });
-    doc.setFont("helvetica", "normal").setTextColor(224, 231, 255).text(`Week of ${weekLabel(data)}`, W - M, 20.5, { align: "right" });
+    doc.setFontSize(9).setTextColor(255, 255, 255).text(`${periodOf(data).name.toUpperCase()} ENQUIRY REPORT`, W - M, 15, { align: "right" });
+    doc.setFont("helvetica", "normal").setTextColor(224, 231, 255).text(periodTitle(data), W - M, 20.5, { align: "right" });
     doc.setDrawColor(...LINE).setLineWidth(0.2).line(M, H - 14, W - M, H - 14);
     doc.setFontSize(7.5).setTextColor(...MUTE)
       .text(`${COMPANY_NAME} · ${APP_NAME} · Confidential, for management use`, M, H - 9)
@@ -255,7 +315,8 @@ const FONT = 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helv
 export function renderWeeklyEmail(data: WeeklyData, fileName: string): { subject: string; html: string; text: string } {
   const base = appUrl();
   const T = totalsOf(data);
-  const subject = `Weekly enquiry report: ${weekLabel(data)}`;
+  const P = periodOf(data);
+  const subject = `${P.name} enquiry report: ${data.period && data.period !== "WEEKLY" ? periodTitle(data) : weekLabel(data)}`;
   const kpi = (label: string, v: number, col: string) => `<td style="background:#f7f8fc;border:1px solid #e6e8f2;border-radius:12px;padding:12px 12px;width:20%;"><div style="font-size:9px;font-weight:800;letter-spacing:.08em;color:#667085;text-transform:uppercase;">${label}</div><div style="font-size:26px;font-weight:800;color:${col};">${v}</div></td>`;
   const cell = "border-top:1px solid #e6e8f2;";
   const block = (sec: WeeklySection) => {
@@ -279,15 +340,15 @@ export function renderWeeklyEmail(data: WeeklyData, fileName: string): { subject
   const tone: Record<FeedbackResponse, { bg: string; fg: string }> = {
     CANT_PROCEED: { bg: "#ffe4e6", fg: "#9f1239" }, ACCEPTED: { bg: "#e9f7f4", fg: "#0b6b5d" }, NEGOTIATING: { bg: "#fdf3e3", fg: "#8a5200" }, DECLINED: { bg: "#f2f4f7", fg: "#475467" },
   };
-  const fbCard = (c: FeedbackItem) => `<div style="margin-top:12px;padding-top:12px;border-top:1px solid #e6e8f2;font-size:13px;line-height:1.6;color:#344054;"><b style="color:#101828;">${esc(c.orderNumber)} · ${esc(c.client)}</b> <span style="color:#667085;">${esc(c.division)} · ${esc(dShort(c.at))}</span><br><span style="display:inline-block;margin:4px 6px 4px 0;padding:2px 10px;border-radius:999px;background:${tone[c.response].bg};color:${tone[c.response].fg};font-size:11px;font-weight:700;">${esc(RESPONSE_LABEL[c.response])}</span>${c.reason ? `<span style="display:inline-block;margin:4px 0;padding:2px 10px;border-radius:999px;background:#ffe4e6;color:#9f1239;font-size:11px;font-weight:700;">${esc(c.reason)}</span>` : ""}<br><span style="white-space:pre-wrap;">${esc(c.details || "No remarks.")}</span><br><span style="font-size:12px;color:#667085;">Remarks by ${esc(c.by)}</span></div>`;
+  const fbCard = (c: FeedbackItem) => `<div style="margin-top:12px;padding-top:12px;border-top:1px solid #e6e8f2;font-size:13px;line-height:1.6;color:#344054;"><b style="color:#101828;">${esc(c.orderNumber)} · ${esc(c.client)}</b> <span style="color:#667085;">${esc(c.division)} · ${esc(dShort(c.at))}</span>${c.product ? `<br><span style="color:#667085;">Product required:</span> ${esc(c.product)}` : ""}<br><span style="display:inline-block;margin:4px 6px 4px 0;padding:2px 10px;border-radius:999px;background:${tone[c.response].bg};color:${tone[c.response].fg};font-size:11px;font-weight:700;">${esc(RESPONSE_LABEL[c.response])}</span>${c.reason ? `<span style="display:inline-block;margin:4px 0;padding:2px 10px;border-radius:999px;background:#ffe4e6;color:#9f1239;font-size:11px;font-weight:700;">${esc(c.reason)}</span>` : ""}<br><span style="white-space:pre-wrap;">${esc(c.details || "No remarks.")}</span><br><span style="font-size:12px;color:#667085;">Remarks by ${esc(c.by)}</span></div>`;
   const count = (r: FeedbackResponse) => fb.filter((x) => x.response === r).length;
   const cantItems = fb.filter((x) => x.response === "CANT_PROCEED");
   const otherItems = fb.filter((x) => x.response !== "CANT_PROCEED");
   const chip = (label: string, n: number, t: { bg: string; fg: string }) => `<span style="display:inline-block;margin:0 6px 6px 0;padding:3px 11px;border-radius:999px;background:${t.bg};color:${t.fg};font-size:12px;font-weight:700;">${esc(label)} ${n}</span>`;
   const cantHtml = `<tr><td style="padding:22px 28px 0;"><div style="background:#f7f8fc;border:1px solid #e6e8f2;border-radius:12px;padding:16px 18px;">
-<div style="font-size:15px;font-weight:800;color:#101828;">Client feedback <span style="font-weight:600;color:#667085;">(this week: ${fb.length})</span></div>
+<div style="font-size:15px;font-weight:800;color:#101828;">Client feedback <span style="font-weight:600;color:#667085;">(this ${P.noun}: ${fb.length})</span></div>
 <div style="margin-top:10px;">${(["ACCEPTED", "NEGOTIATING", "DECLINED", "CANT_PROCEED"] as FeedbackResponse[]).map((r) => chip(RESPONSE_LABEL[r], count(r), tone[r])).join("")}</div>
-${fb.length ? "" : `<div style="margin-top:4px;font-size:13px;color:#667085;">No client feedback this week.</div>`}
+${fb.length ? "" : `<div style="margin-top:4px;font-size:13px;color:#667085;">No client feedback this ${P.noun}.</div>`}
 </div></td></tr>
 ${cantItems.length ? `<tr><td style="padding:14px 28px 0;"><div style="background:#fff1f2;border:1px solid #fecdd3;border-radius:12px;padding:16px 18px;">
 <div style="font-size:15px;font-weight:800;color:#9f1239;">Client accepted, but we can't proceed <span style="font-weight:600;color:#be123c;">(${cantItems.length})</span></div>
@@ -301,22 +362,22 @@ ${otherItems.slice(0, MAX_FB).map(fbCard).join("")}${otherItems.length > MAX_FB 
   const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${esc(subject)}</title></head>
 <body style="margin:0;padding:0;background:#f3f4fb;">
-<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">${T.logged} enquiries logged last week. Full report attached as PDF.</div>
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">${T.logged} enquiries logged ${periodPhrase(data)}. Full report attached as PDF.</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f4fb;padding:32px 12px;font-family:${FONT};-webkit-font-smoothing:antialiased;"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#fff;border-radius:20px;overflow:hidden;border:1px solid #e6e8f2;">
 <tr><td style="background:#4f46e5;padding:22px 28px;"><table role="presentation" cellpadding="0" cellspacing="0"><tr>
 <td style="width:44px;height:44px;background:#fff;border-radius:12px;text-align:center;vertical-align:middle;"><img src="${base}/company-logo.png" width="34" height="34" alt="" style="display:inline-block;border:0;vertical-align:middle;"></td>
 <td style="padding-left:14px;vertical-align:middle;"><div style="font-size:16px;font-weight:800;color:#fff;">${esc(COMPANY_NAME)}</div><div style="font-size:11px;font-weight:600;color:#c7d2fe;letter-spacing:.14em;text-transform:uppercase;margin-top:2px;">${esc(APP_NAME)}</div></td></tr></table></td></tr>
-<tr><td style="padding:34px 28px 6px;"><span style="display:inline-block;padding:4px 12px;border-radius:999px;background:#eef0ff;color:#4338ca;font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;">Weekly report</span>
-<div style="font-size:30px;font-weight:800;color:#101828;letter-spacing:-.025em;margin:14px 0 6px;line-height:1.15;">Enquiries, ${esc(weekLabel(data))}</div>
-<p style="margin:0;font-size:15px;line-height:1.65;color:#667085;">Good morning. The team logged <b style="color:#101828;">${T.logged} ${T.logged === 1 ? "enquiry" : "enquiries"}</b> last week, shown separately for each organization below. The full report with each person's enquiries is attached as a PDF.</p></td></tr>
+<tr><td style="padding:34px 28px 6px;"><span style="display:inline-block;padding:4px 12px;border-radius:999px;background:#eef0ff;color:#4338ca;font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;">${esc(P.name)} report</span>
+<div style="font-size:30px;font-weight:800;color:#101828;letter-spacing:-.025em;margin:14px 0 6px;line-height:1.15;">Enquiries, ${esc(data.period && data.period !== "WEEKLY" ? periodTitle(data) : weekLabel(data))}</div>
+<p style="margin:0;font-size:15px;line-height:1.65;color:#667085;">Good morning. The team logged <b style="color:#101828;">${T.logged} ${T.logged === 1 ? "enquiry" : "enquiries"}</b> ${esc(periodPhrase(data))}, shown separately for each organization below. The full report with each person's enquiries is attached as a PDF.</p></td></tr>
 ${sectionsHtml}
 <tr><td style="padding:22px 28px 0;"><div style="background:#f7f8fc;border:1px solid #e6e8f2;border-radius:12px;padding:16px 18px;font-size:13px;line-height:1.6;color:#344054;"><div style="font-size:13px;font-weight:800;color:#101828;margin-bottom:8px;">What the numbers mean</div>${GLOSSARY.map(([k, v]) => `<div style="margin:0 0 6px;"><b style="color:#4338ca;">${k}</b> &mdash; ${esc(v)}</div>`).join("")}</div></td></tr>
 <tr><td style="padding:22px 28px 30px;"><table role="presentation" cellpadding="0" cellspacing="0"><tr>
 <td style="background:#4f46e5;border-radius:12px;"><a href="${base}/overview" style="display:inline-block;padding:13px 22px;font-size:14px;font-weight:700;color:#fff;text-decoration:none;">Open the dashboard</a></td>
 <td style="padding-left:12px;font-size:12px;color:#667085;">5 PDFs attached: the full report (${esc(fileName)}), and one each for accepted, negotiating, declined, and accepted but we can't proceed.</td></tr></table></td></tr>
 </table>
-<p style="font-size:12px;color:#a1a1aa;max-width:600px;margin:18px 0 0;text-align:left;">Sent every Monday at 10:00 AM IST. This is an automated message from ${esc(COMPANY_NAME)}.</p>
+<p style="font-size:12px;color:#a1a1aa;max-width:600px;margin:18px 0 0;text-align:left;">${esc(P.when)} This is an automated message from ${esc(COMPANY_NAME)}.</p>
 </td></tr></table></body></html>`;
   const text = [
     subject, "",
@@ -326,8 +387,8 @@ ${sectionsHtml}
       ...sec.people.map((p) => { const c = countsOf(p.rows); return `${p.name}: ${c.priced} priced, ${c.samples} samples, ${c.justEnquiries} enquiry only, ${c.accepted} accepted, ${c.declined} declined, ${c.negotiating} negotiating`; }),
       ...(sec.attention.length ? ["Needs attention:", ...sec.attention.map((a) => `- ${a}`)] : []),
     ]),
-    "", `CLIENT FEEDBACK (this week: ${fb.length})`,
-    ...(fb.length ? fb.map((c) => `${c.orderNumber} · ${c.client} (${c.division}, ${dShort(c.at)}) - ${RESPONSE_LABEL[c.response]}${c.reason ? ` (${c.reason})` : ""}: ${c.details || "No remarks."} [by ${c.by}]`) : ["None."]),
+    "", `CLIENT FEEDBACK (this ${P.noun}: ${fb.length})`,
+    ...(fb.length ? fb.map((c) => `${c.orderNumber} · ${c.client} (${c.division}, ${dShort(c.at)})${c.product ? ` [product: ${c.product}]` : ""} - ${RESPONSE_LABEL[c.response]}${c.reason ? ` (${c.reason})` : ""}: ${c.details || "No remarks."} [by ${c.by}]`) : ["None."]),
     "", "WHAT THE NUMBERS MEAN", ...GLOSSARY.map(([k, v]) => `${k}: ${v}`),
     "", `Attached: the full report (${fileName}) and one PDF each for accepted, negotiating, declined, and accepted but we can't proceed.`,
   ].join("\n");

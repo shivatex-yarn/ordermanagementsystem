@@ -2,14 +2,14 @@ import { prisma } from "@/lib/db";
 import { loadFeedback } from "@/lib/feedback-report";
 import { FEEDBACK_KINDS, feedbackPdfFileName, renderFeedbackPdf } from "@/lib/weekly-feedback-pdf";
 import { sendEmail } from "@/lib/email";
-import { totalsOf, renderWeeklyEmail, renderWeeklyPdf, weeklyFileName, type Tone, type WeeklyData, type WeeklyPerson, type WeeklyRow, type WeeklySection } from "@/lib/weekly-report-render";
+import { PERIODS, totalsOf, renderWeeklyEmail, renderWeeklyPdf, weeklyFileName, type ReportPeriod, type Tone, type WeeklyData, type WeeklyPerson, type WeeklyRow, type WeeklySection } from "@/lib/weekly-report-render";
 
 /** Always copied on the report, in addition to every active Super admin and Managing director. Override with WEEKLY_REPORT_EXTRA_EMAILS (comma separated). */
 const DEFAULT_EXTRA = "vishnuprasad@shivatex.in";
 const extraRecipients = () => (process.env.WEEKLY_REPORT_EXTRA_EMAILS ?? DEFAULT_EXTRA).split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
 
 const DAY = 864e5;
-const IST_OFFSET = 330 * 60_000; // India has no daylight saving
+export const IST_OFFSET = 330 * 60_000; // India has no daylight saving
 /** Monday 10:00 AM IST = 04:30 UTC. */
 const DUE_UTC_MINUTES = 4 * 60 + 30;
 
@@ -36,7 +36,7 @@ const loadOrders = (start: Date, end: Date) =>
     where: { createdAt: { gte: start, lt: end } },
     orderBy: [{ createdAt: "asc" }],
     select: {
-      id: true, orderNumber: true, enquiryDate: true, customerName: true, companyName: true, status: true, isSample: true, justEnquiry: true, sampleSentAt: true,
+      id: true, orderNumber: true, enquiryDate: true, customerName: true, companyName: true, productDetails: true, status: true, isSample: true, justEnquiry: true, sampleSentAt: true,
       pricePerUnit: true, priceUnit: true, pricedAt: true, clientResponse: true, clientFeedback: true,
       division: { select: { name: true } }, createdBy: { select: { id: true, name: true, organizationId: true, active: true } },
     },
@@ -44,7 +44,7 @@ const loadOrders = (start: Date, end: Date) =>
 type Marketer = { id: number; name: string; organizationId: number | null; divisions: { division: { name: string } }[] };
 
 /** One organization's slice of the report: its own people, its own division counts, its own attention list. */
-async function buildSection(title: string, orders: OrderRow[], marketers: Marketer[], start: Date, now: Date): Promise<WeeklySection> {
+async function buildSection(title: string, orders: OrderRow[], marketers: Marketer[], start: Date, now: Date, noun: string): Promise<WeeklySection> {
   const byUser = new Map<number, WeeklyPerson>();
   const person = (id: number, name: string, divs: string[]) => {
     let p = byUser.get(id);
@@ -55,12 +55,16 @@ async function buildSection(title: string, orders: OrderRow[], marketers: Market
 
   for (const o of orders) {
     const { label, tone } = describe(o);
-    const price = o.pricePerUnit ? `Rs ${Number(o.pricePerUnit.toString()).toLocaleString("en-IN", { minimumFractionDigits: 2 })} / ${o.priceUnit ?? "unit"}` : "-";
+    const price = o.pricePerUnit ? `Rs ${Number(o.pricePerUnit.toString()).toLocaleString("en-IN", { minimumFractionDigits: 2 })}\nper ${o.priceUnit ?? "unit"}` : "-";
+    // The client's feedback in full (long remarks are cut at 400 characters so one enquiry can't fill a page).
+    const fb = (o.clientFeedback ?? "").trim();
     const response = o.clientResponse
-      ? (o.clientResponse === "ACCEPTED" ? "Accepted" : o.clientResponse === "DECLINED" ? "Declined" : o.clientResponse === "CANT_PROCEED" ? "Accepted, can't proceed" : "Negotiating") + (o.clientFeedback ? `: ${o.clientFeedback.slice(0, 40)}${o.clientFeedback.length > 40 ? "..." : ""}` : "")
-      : "-";
+      ? (o.clientResponse === "ACCEPTED" ? "Accepted" : o.clientResponse === "DECLINED" ? "Declined" : o.clientResponse === "CANT_PROCEED" ? "Accepted, can't proceed" : "Negotiating") + (fb ? `: ${fb.length > 400 ? `${fb.slice(0, 400)}...` : fb}` : "")
+      : "No feedback yet";
+    const product = (o.productDetails ?? "").trim();
     const row: WeeklyRow = {
       orderNumber: o.orderNumber, enquiryDate: o.enquiryDate, client: o.companyName || o.customerName, division: o.division.name,
+      product: product ? (product.length > 300 ? `${product.slice(0, 300)}...` : product) : "-",
       statusLabel: label, tone, price, response,
       priced: o.pricedAt !== null, accepted: o.status === "CLOSED" && o.clientResponse === "ACCEPTED", declined: o.status === "CLOSED" && o.clientResponse === "DECLINED",
       negotiating: o.status === "PRICED" && o.clientResponse === "NEGOTIATING",
@@ -88,7 +92,7 @@ async function buildSection(title: string, orders: OrderRow[], marketers: Market
     if (p.rows.length) continue;
     const dShort = p.lastEntry ? p.lastEntry.at.toLocaleDateString("en-IN", { day: "2-digit", month: "short", timeZone: "Asia/Kolkata" }) : "";
     const days = p.lastEntry ? Math.floor((now.getTime() - p.lastEntry.at.getTime()) / DAY) : 0;
-    attention.push(p.lastEntry ? `${p.name} logged no enquiry this week (last entry ${dShort}, ${days} days ago).` : `${p.name} has never entered an enquiry.`);
+    attention.push(p.lastEntry ? `${p.name} logged no enquiry this ${noun} (last entry ${dShort}, ${days} days ago).` : `${p.name} has never entered an enquiry.`);
   }
   for (const o of orders) if (o.status === "PLACED") attention.push(`${o.orderNumber} (${o.companyName || o.customerName}) is still waiting for a price.`);
   for (const o of orders) if (o.status === "PRICED" && o.clientResponse === "NEGOTIATING") attention.push(`${o.orderNumber} is under negotiation.`);
@@ -98,9 +102,14 @@ async function buildSection(title: string, orders: OrderRow[], marketers: Market
   return { title, people, byDivision, attention: shown };
 }
 
+export type ReportWindow = { period: ReportPeriod; start: Date; end: Date };
+
 /** Builds the report as one separate section per organization ("Shivatex Yarn enquiries", "Abirami Ecoplast enquiries", ...). */
-export async function gatherWeeklyData(now = new Date()): Promise<WeeklyData> {
-  const { start, end, endDay } = weekWindow(now);
+export async function gatherWeeklyData(now = new Date(), window?: ReportWindow): Promise<WeeklyData> {
+  const period = window?.period ?? "WEEKLY";
+  const noun = PERIODS[period].noun;
+  const { start, end } = window ?? weekWindow(now);
+  const endDay = new Date(end.getTime() - DAY);
   const [orders, marketers, organizations] = await Promise.all([
     // Only active people appear in the report: enquiries logged by a deactivated person are left out.
     loadOrders(start, end).then((rows) => rows.filter((o) => o.createdBy.active)),
@@ -116,30 +125,30 @@ export async function gatherWeeklyData(now = new Date()): Promise<WeeklyData> {
   for (const org of organizations) {
     const o = orders.filter((x) => x.createdBy.organizationId === org.id);
     const m = marketers.filter((x) => x.organizationId === org.id);
-    if (o.length || m.length) sections.push(await buildSection(`${org.name} enquiries`, o, m, start, now));
+    if (o.length || m.length) sections.push(await buildSection(`${org.name} enquiries`, o, m, start, now, noun));
   }
   const knownIds = new Set(organizations.map((o) => o.id));
   const loose = orders.filter((x) => !x.createdBy.organizationId || !knownIds.has(x.createdBy.organizationId));
   const looseMarketers = marketers.filter((x) => !x.organizationId || !knownIds.has(x.organizationId));
   if (loose.length || looseMarketers.length) {
-    sections.push(await buildSection(sections.length ? "Other enquiries" : "All enquiries", loose, looseMarketers, start, now));
+    sections.push(await buildSection(sections.length ? "Other enquiries" : "All enquiries", loose, looseMarketers, start, now, noun));
   }
-  if (!sections.length) sections.push(await buildSection("All enquiries", [], [], start, now));
+  if (!sections.length) sections.push(await buildSection("All enquiries", [], [], start, now, noun));
 
-  // Client feedback recorded during the report week, with the remarks and who recorded each one.
+  // Client feedback recorded during the report period, with the remarks and who recorded each one.
   const feedback = await loadFeedback(start, new Date(end.getTime() - 1));
 
-  return { start, endDay, generatedAt: now, sections, feedback };
+  return { period, start, endDay, generatedAt: now, sections, feedback };
 }
 
 export type WeeklyResult = { status: "sent" | "skipped" | "failed"; reason?: string; recipients?: number; enquiries?: number };
 
-/** Builds this week's PDF and emails it. Does not check the clock or the "already sent" record. */
-export async function sendWeeklyReport(now = new Date()): Promise<WeeklyResult> {
+/** Builds the report's PDFs and emails them (this week's, unless a window is given). Does not check the clock or the "already sent" record. */
+export async function sendWeeklyReport(now = new Date(), window?: ReportWindow): Promise<WeeklyResult> {
   const leaders = await prisma.user.findMany({ where: { role: { in: ["SUPER_ADMIN", "MANAGING_DIRECTOR"] }, active: true }, select: { email: true } });
   const to = [...new Set([...leaders.map((l) => l.email.toLowerCase()), ...extraRecipients()])];
   if (!to.length) return { status: "skipped", reason: "no recipients" };
-  const data = await gatherWeeklyData(now);
+  const data = await gatherWeeklyData(now, window);
   const fileName = weeklyFileName(data);
   const pdf = await renderWeeklyPdf(data);
   const feedback = data.feedback ?? [];
@@ -148,43 +157,50 @@ export async function sendWeeklyReport(now = new Date()): Promise<WeeklyResult> 
   const r = await sendEmail({ to, subject: mail.subject, html: mail.html, text: mail.text, attachments: [{ filename: fileName, content: pdf }, ...detailPdfs] });
   if (!r.ok) return { status: "failed", reason: r.error, recipients: to.length };
   const enquiries = totalsOf(data).logged;
-  await prisma.auditLog.create({ data: { userName: "System", category: "TEAM", action: "WEEKLY_REPORT_SENT", detail: `${fileName} to ${to.length} recipient(s), ${enquiries} enquiries` } }).catch(() => {});
+  await prisma.auditLog.create({ data: { userName: "System", category: "TEAM", action: `${window?.period ?? "WEEKLY"}_REPORT_SENT`, detail: `${fileName} to ${to.length} recipient(s), ${enquiries} enquiries` } }).catch(() => {});
   return { status: "sent", recipients: to.length, enquiries };
 }
 
-let lastWeekHandled = "";
+const handled = new Set<string>();
 
 /**
- * Runs the weekly report once, on Monday from 10:00 AM IST. Called by Vercel Cron and, as a backup, by the first
- * signed-in request after that time. A claim row in the audit log keeps two requests or servers from both sending.
- * A failed send releases the claim so the next request retries. Never throws.
+ * Runs `send` once for the report due at `due`. A claim row in the audit log ("<PREFIX>_REPORT_CLAIM") keeps two
+ * requests or servers from both sending; a failed send releases the claim so the next request retries. Never throws.
  */
-export async function runWeeklyReportIfDue(now = new Date()): Promise<WeeklyResult> {
+export async function runReportOnce(prefix: ReportPeriod, due: Date, note: string, send: () => Promise<WeeklyResult>): Promise<WeeklyResult> {
+  const SENT = `${prefix}_REPORT_SENT`, CLAIM = `${prefix}_REPORT_CLAIM`;
+  const key = `${prefix}:${due.toISOString()}`;
   try {
-    const shifted = new Date(now.getTime() + IST_OFFSET);
-    if (shifted.getUTCDay() !== 1) return { status: "skipped", reason: "not Monday" };
-    const due = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, DUE_UTC_MINUTES));
-    if (now < due) return { status: "skipped", reason: "before 10:00 IST" };
-    const dayKey = due.toISOString().slice(0, 10);
-    if (lastWeekHandled === dayKey) return { status: "skipped", reason: "already handled" };
-
-    const done = await prisma.auditLog.findFirst({ where: { action: { in: ["WEEKLY_REPORT_SENT", "WEEKLY_REPORT_CLAIM"] }, createdAt: { gte: due } }, select: { id: true, action: true } });
-    if (done?.action === "WEEKLY_REPORT_SENT") { lastWeekHandled = dayKey; return { status: "skipped", reason: "already sent" }; }
+    if (handled.has(key)) return { status: "skipped", reason: "already handled" };
+    const done = await prisma.auditLog.findFirst({ where: { action: { in: [SENT, CLAIM] }, createdAt: { gte: due } }, select: { id: true, action: true } });
+    if (done?.action === SENT) { handled.add(key); return { status: "skipped", reason: "already sent" }; }
     if (done) return { status: "skipped", reason: "another run in progress" };
 
-    const claim = await prisma.auditLog.create({ data: { userName: "System", category: "TEAM", action: "WEEKLY_REPORT_CLAIM", detail: "Monday 10:00 IST weekly report" }, select: { id: true } });
-    const first = await prisma.auditLog.findFirst({ where: { action: "WEEKLY_REPORT_CLAIM", createdAt: { gte: due } }, orderBy: { id: "asc" }, select: { id: true } });
+    const claim = await prisma.auditLog.create({ data: { userName: "System", category: "TEAM", action: CLAIM, detail: note }, select: { id: true } });
+    const first = await prisma.auditLog.findFirst({ where: { action: CLAIM, createdAt: { gte: due } }, orderBy: { id: "asc" }, select: { id: true } });
     if (first && first.id !== claim.id) return { status: "skipped", reason: "another run claimed it" };
 
-    const result = await sendWeeklyReport(now);
-    if (result.status === "sent") lastWeekHandled = dayKey;
+    const result = await send();
+    if (result.status === "sent") handled.add(key);
     else {
-      console.error("[weekly-report] not sent, will retry:", result.reason);
+      console.error(`[${prefix.toLowerCase()}-report] not sent, will retry:`, result.reason);
       await prisma.auditLog.delete({ where: { id: claim.id } }).catch(() => {});
     }
     return result;
   } catch (err) {
-    console.error("[weekly-report] failed:", err);
+    console.error(`[${prefix.toLowerCase()}-report] failed:`, err);
     return { status: "failed", reason: err instanceof Error ? err.message : String(err) };
   }
+}
+
+/**
+ * Runs the weekly report once, on Monday from 10:00 AM IST. Called by Vercel Cron and, as a backup, by the first
+ * signed-in request after that time. Never throws.
+ */
+export async function runWeeklyReportIfDue(now = new Date()): Promise<WeeklyResult> {
+  const shifted = new Date(now.getTime() + IST_OFFSET);
+  if (shifted.getUTCDay() !== 1) return { status: "skipped", reason: "not Monday" };
+  const due = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, DUE_UTC_MINUTES));
+  if (now < due) return { status: "skipped", reason: "before 10:00 IST" };
+  return runReportOnce("WEEKLY", due, "Monday 10:00 IST weekly report", () => sendWeeklyReport(now));
 }

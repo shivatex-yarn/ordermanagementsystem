@@ -1,5 +1,7 @@
 {
-  "regions": ["pdx1"],
+  "regions": [
+    "pdx1"
+  ],
   "buildCommand": "prisma generate && prisma migrate deploy && next build",
   "crons": [
     {
@@ -21,6 +23,10 @@
     {
       "path": "/api/cron/weekly-report",
       "schedule": "30 4 * * 1"
+    },
+    {
+      "path": "/api/cron/period-report",
+      "schedule": "30 4 1 * *"
     }
   ]
 }
