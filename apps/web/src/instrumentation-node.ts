@@ -6,7 +6,7 @@
  *   - 1st of the month 10:00 AM IST: monthly report; also half-yearly on 1 Jul and 1 Jan, and yearly on 1 Jan (same PDFs, same recipients)
  *   - Monday 10:00 AM IST: weekly enquiry report (5 PDFs: all, accepted, negotiating, declined, accepted but can't proceed) to Super admin, MD and the extra recipient
  * Each job records a claim in the audit log, so it runs once even if Vercel Cron, a signed-in request and this timer all fire.
- * On serverless hosting the process may sleep; Vercel Cron (vercel.json) and the first signed-in request then cover it.
+ * On Vercel this timer is off; Vercel Cron (vercel.json) and signed-in requests run the jobs instead.
  */
 import { runInactivityCheckIfDue } from "@/lib/inactivity";
 import { runDailyReminderJobs } from "@/lib/inactivity-reminder";
@@ -14,7 +14,8 @@ import { runWeeklyReportIfDue } from "@/lib/weekly-report";
 import { runPeriodReportsIfDue } from "@/lib/period-report";
 
 const g = globalThis as { __schedulerStarted?: boolean };
-if (!g.__schedulerStarted) {
+// Not on Vercel: functions are frozen between requests, so the timer woke at random and hit dead database connections.
+if (!g.__schedulerStarted && !process.env.VERCEL) {
   g.__schedulerStarted = true;
   const tick = async () => {
     await runInactivityCheckIfDue().catch((e) => console.error("[scheduler] inactivity:", e));

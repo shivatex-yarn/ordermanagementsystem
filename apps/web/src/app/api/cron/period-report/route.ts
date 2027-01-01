@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 /**
  * Monthly (every 1st), half-yearly (1 July and 1 January) and yearly (1 January) reports at 10:00 AM IST,
- * triggered by Vercel Cron (see vercel.json). Vercel sends `Authorization: Bearer <CRON_SECRET>`.
+ * triggered by Vercel Cron on the 1st, then daily to the 7th to catch up a missed run (see vercel.json). Vercel sends `Authorization: Bearer <CRON_SECRET>`.
  */
 export async function GET(req: Request) {
   const secret = process.env.CRON_SECRET;
