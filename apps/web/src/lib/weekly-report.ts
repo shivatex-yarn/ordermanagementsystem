@@ -1,12 +1,17 @@
 import { prisma } from "@/lib/db";
 import { loadFeedback } from "@/lib/feedback-report";
 import { FEEDBACK_KINDS, feedbackPdfFileName, renderFeedbackPdf } from "@/lib/weekly-feedback-pdf";
-import { sendEmail } from "@/lib/email";
+import { isBlockedEmail, sendEmail } from "@/lib/email";
 import { PERIODS, totalsOf, renderWeeklyEmail, renderWeeklyPdf, weeklyFileName, type ReportPeriod, type Tone, type WeeklyData, type WeeklyPerson, type WeeklyRow, type WeeklySection } from "@/lib/weekly-report-render";
 
 /** Always copied on the report, in addition to every active Super admin and Managing director. Override with WEEKLY_REPORT_EXTRA_EMAILS (comma separated). */
 const DEFAULT_EXTRA = "vishnuprasad@shivatex.in";
 const extraRecipients = () => (process.env.WEEKLY_REPORT_EXTRA_EMAILS ?? DEFAULT_EXTRA).split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+
+/** Who gets the weekly, monthly, half-yearly and yearly reports, given the active Super admins' and Managing directors' emails. */
+export function reportRecipients(leaderEmails: string[]): string[] {
+  return [...new Set([...leaderEmails.map((e) => e.trim().toLowerCase()), ...extraRecipients()])].filter((e) => !isBlockedEmail(e));
+}
 
 const DAY = 864e5;
 export const IST_OFFSET = 330 * 60_000; // India has no daylight saving
@@ -146,7 +151,7 @@ export type WeeklyResult = { status: "sent" | "skipped" | "failed"; reason?: str
 /** Builds the report's PDFs and emails them (this week's, unless a window is given). Does not check the clock or the "already sent" record. */
 export async function sendWeeklyReport(now = new Date(), window?: ReportWindow): Promise<WeeklyResult> {
   const leaders = await prisma.user.findMany({ where: { role: { in: ["SUPER_ADMIN", "MANAGING_DIRECTOR"] }, active: true }, select: { email: true } });
-  const to = [...new Set([...leaders.map((l) => l.email.toLowerCase()), ...extraRecipients()])];
+  const to = reportRecipients(leaders.map((l) => l.email));
   if (!to.length) return { status: "skipped", reason: "no recipients" };
   const data = await gatherWeeklyData(now, window);
   const fileName = weeklyFileName(data);
