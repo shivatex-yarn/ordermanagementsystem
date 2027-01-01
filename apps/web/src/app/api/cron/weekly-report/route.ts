@@ -5,7 +5,7 @@ export const maxDuration = 60;
 export const dynamic = "force-dynamic";
 
 /**
- * Monday 10:00 AM IST weekly report, triggered by Vercel Cron (see vercel.json).
+ * Weekly report, due Monday 10:00 AM IST. Vercel Cron calls this daily (see vercel.json) so a missed Monday is caught up.
  * Vercel sends `Authorization: Bearer <CRON_SECRET>`; without CRON_SECRET the endpoint refuses every call.
  */
 export async function GET(req: Request) {

@@ -22,11 +22,11 @@
     },
     {
       "path": "/api/cron/weekly-report",
-      "schedule": "30 4 * * 1"
+      "schedule": "30 4 * * *"
     },
     {
       "path": "/api/cron/period-report",
-      "schedule": "30 4 1 * *"
+      "schedule": "30 4 1-7 * *"
     }
   ]
 }

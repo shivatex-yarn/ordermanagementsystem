@@ -10,8 +10,8 @@ const extraRecipients = () => (process.env.WEEKLY_REPORT_EXTRA_EMAILS ?? DEFAULT
 
 const DAY = 864e5;
 export const IST_OFFSET = 330 * 60_000; // India has no daylight saving
-/** Monday 10:00 AM IST = 04:30 UTC. */
-const DUE_UTC_MINUTES = 4 * 60 + 30;
+/** Reports are due at 10:00 AM IST, in minutes after IST midnight. */
+export const DUE_IST_MINUTES = 10 * 60;
 
 /** Previous Monday 00:00 IST up to (not including) this Monday 00:00 IST, for a given moment. */
 export function weekWindow(now: Date) {
@@ -163,6 +163,9 @@ export async function sendWeeklyReport(now = new Date(), window?: ReportWindow):
 
 const handled = new Set<string>();
 
+/** A send takes a minute or two at most, so an older claim belongs to a run that was cut off. It must not block the report forever. */
+const STALE_CLAIM_MS = 15 * 60_000;
+
 /**
  * Runs `send` once for the report due at `due`. A claim row in the audit log ("<PREFIX>_REPORT_CLAIM") keeps two
  * requests or servers from both sending; a failed send releases the claim so the next request retries. Never throws.
@@ -172,9 +175,12 @@ export async function runReportOnce(prefix: ReportPeriod, due: Date, note: strin
   const key = `${prefix}:${due.toISOString()}`;
   try {
     if (handled.has(key)) return { status: "skipped", reason: "already handled" };
-    const done = await prisma.auditLog.findFirst({ where: { action: { in: [SENT, CLAIM] }, createdAt: { gte: due } }, select: { id: true, action: true } });
-    if (done?.action === SENT) { handled.add(key); return { status: "skipped", reason: "already sent" }; }
-    if (done) return { status: "skipped", reason: "another run in progress" };
+    if (await prisma.auditLog.findFirst({ where: { action: SENT, createdAt: { gte: due } }, select: { id: true } })) {
+      handled.add(key);
+      return { status: "skipped", reason: "already sent" };
+    }
+    await prisma.auditLog.deleteMany({ where: { action: CLAIM, createdAt: { gte: due, lt: new Date(Date.now() - STALE_CLAIM_MS) } } });
+    if (await prisma.auditLog.findFirst({ where: { action: CLAIM, createdAt: { gte: due } }, select: { id: true } })) return { status: "skipped", reason: "another run in progress" };
 
     const claim = await prisma.auditLog.create({ data: { userName: "System", category: "TEAM", action: CLAIM, detail: note }, select: { id: true } });
     const first = await prisma.auditLog.findFirst({ where: { action: CLAIM, createdAt: { gte: due } }, orderBy: { id: "asc" }, select: { id: true } });
@@ -194,13 +200,12 @@ export async function runReportOnce(prefix: ReportPeriod, due: Date, note: strin
 }
 
 /**
- * Runs the weekly report once, on Monday from 10:00 AM IST. Called by Vercel Cron and, as a backup, by the first
- * signed-in request after that time. Never throws.
+ * Runs the weekly report once per week, due Monday 10:00 AM IST. If Monday's run is missed, the next trigger that week
+ * (Vercel Cron runs daily, or a signed-in request) sends it. Never throws.
  */
 export async function runWeeklyReportIfDue(now = new Date()): Promise<WeeklyResult> {
-  const shifted = new Date(now.getTime() + IST_OFFSET);
-  if (shifted.getUTCDay() !== 1) return { status: "skipped", reason: "not Monday" };
-  const due = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, DUE_UTC_MINUTES));
-  if (now < due) return { status: "skipped", reason: "before 10:00 IST" };
+  // weekWindow ends at this week's Monday 00:00 IST; the report is due 10 hours later.
+  const due = new Date(weekWindow(now).end.getTime() + DUE_IST_MINUTES * 60_000);
+  if (now < due) return { status: "skipped", reason: "before Monday 10:00 IST" };
   return runReportOnce("WEEKLY", due, "Monday 10:00 IST weekly report", () => sendWeeklyReport(now));
 }
