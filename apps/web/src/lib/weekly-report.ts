@@ -1,20 +1,16 @@
 import { prisma } from "@/lib/db";
 import { loadFeedback } from "@/lib/feedback-report";
 import { FEEDBACK_KINDS, feedbackPdfFileName, renderFeedbackPdf } from "@/lib/weekly-feedback-pdf";
-import { sendEmail } from "@/lib/email";
+import { isBlockedEmail, sendEmail } from "@/lib/email";
 import { PERIODS, totalsOf, renderWeeklyEmail, renderWeeklyPdf, weeklyFileName, type ReportPeriod, type Tone, type WeeklyData, type WeeklyPerson, type WeeklyRow, type WeeklySection } from "@/lib/weekly-report-render";
 
 /** Always copied on the report, in addition to every active Super admin and Managing director. Override with WEEKLY_REPORT_EXTRA_EMAILS (comma separated). */
 const DEFAULT_EXTRA = "vishnuprasad@shivatex.in";
-/** Never sent the reports, even with a Super admin or Managing director role. Override with WEEKLY_REPORT_EXCLUDE_EMAILS (comma separated). */
-const DEFAULT_EXCLUDED = "superadmin@shivatex.in";
-const emailList = (s: string) => s.split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
+const extraRecipients = () => (process.env.WEEKLY_REPORT_EXTRA_EMAILS ?? DEFAULT_EXTRA).split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
 
 /** Who gets the weekly, monthly, half-yearly and yearly reports, given the active Super admins' and Managing directors' emails. */
 export function reportRecipients(leaderEmails: string[]): string[] {
-  const extra = emailList(process.env.WEEKLY_REPORT_EXTRA_EMAILS ?? DEFAULT_EXTRA);
-  const excluded = new Set(emailList(process.env.WEEKLY_REPORT_EXCLUDE_EMAILS ?? DEFAULT_EXCLUDED));
-  return [...new Set([...leaderEmails.map((e) => e.trim().toLowerCase()), ...extra])].filter((e) => !excluded.has(e));
+  return [...new Set([...leaderEmails.map((e) => e.trim().toLowerCase()), ...extraRecipients()])].filter((e) => !isBlockedEmail(e));
 }
 
 const DAY = 864e5;

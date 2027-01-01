@@ -6,6 +6,13 @@ const from = process.env.RESEND_FROM ?? `${COMPANY_NAME} <onboarding@resend.dev>
 
 const resend = apiKey ? new Resend(apiKey) : null;
 
+/** Addresses the app never emails, whatever the message (password resets included). Override with EMAIL_BLOCKLIST (comma separated). */
+const DEFAULT_BLOCKLIST = "superadmin@shivatex.in";
+export function isBlockedEmail(address: string): boolean {
+  const blocked = (process.env.EMAIL_BLOCKLIST ?? DEFAULT_BLOCKLIST).split(",").map((s) => s.trim().toLowerCase());
+  return blocked.includes(address.trim().toLowerCase());
+}
+
 /** Safe for admin UI: booleans only, no secrets. */
 export function getResendEmailStatus(): {
   apiKeyConfigured: boolean;
@@ -60,7 +67,9 @@ export async function sendEmail(options: SendEmailOptions): Promise<{ ok: boolea
     console.warn("[email]", message, "| skipped:", options.subject, "→", options.to);
     return { ok: false, error: message };
   }
-  const to = Array.isArray(options.to) ? options.to : [options.to];
+  const to = (Array.isArray(options.to) ? options.to : [options.to]).filter((a) => !isBlockedEmail(a));
+  // Only blocked addresses: nothing to send. Reported as ok so scheduled jobs don't retry it or log it as a failure.
+  if (!to.length) return { ok: true };
   try {
     const { error } = await resend.emails.send({
       from,
